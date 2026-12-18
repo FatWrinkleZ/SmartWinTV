@@ -12,7 +12,7 @@ export const CONTROLS = [
       ["B", "Back"],
       ["X", "App options (controller exceptions, move, remove)"],
       ["Y / Start", "Open this menu"],
-      ["LB / RB", "Previous / next category"],
+      ["LB / RB", "Previous / next category (in menus: jump a page)"],
       ["Left stick", "Move the mouse cursor (hold LT for precision)"],
       ["RT", "Click under the cursor"],
     ],
@@ -63,7 +63,7 @@ export const CONTROLS = [
 ];
 
 export const KEYBOARD_NOTE =
-  "Keyboard / TV remote in the launcher: arrows move, Enter launches, Esc goes back, S opens the menu, X app options, Q / E or PageUp / PageDown switch category, F11 fullscreen.";
+  "Keyboard / TV remote in the launcher: arrows move, Enter launches, Esc goes back, S opens the menu, X app options, Q / E or PageUp / PageDown switch category (or jump a page in menus), F11 fullscreen.";
 
 const BUTTON_CLASS = { A: "btn-a", B: "btn-b", X: "btn-x", Y: "btn-y" };
 

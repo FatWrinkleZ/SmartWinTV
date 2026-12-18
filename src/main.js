@@ -1,10 +1,11 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { call, fileSrc, isTauri, loadPathVars, onEvent } from "./api.js";
+import { call, expandVars, fileSrc, isTauri, loadPathVars, onEvent } from "./api.js";
 import { initInput } from "./input.js";
 import { renderControls } from "./controls.js";
 
 const ALL = "All";
 const LAUNCH_COOLDOWN_MS = 3000;
+const PAGE = 8; // overlay rows skipped by LB / RB
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -12,6 +13,7 @@ const el = {
   heroCategory: $("hero-category"), heroTitle: $("hero-title"), heroSub: $("hero-sub"),
   backdropA: $("backdrop-a"), backdropB: $("backdrop-b"),
   overlay: $("overlay"), overlayTitle: $("overlay-title"), overlayList: $("overlay-list"),
+  overlaySubtitle: $("overlay-subtitle"), overlayPreview: $("overlay-preview"),
   overlayFooter: $("overlay-footer"),
   modal: $("modal"), modalBody: $("modal-body"), modalOk: $("modal-ok"),
   nowRunning: $("now-running"), nowRunningText: $("now-running-text"),
@@ -252,8 +254,10 @@ function handleHome(action) {
 
 // `primary` is an optional { label: () => string, enabled: () => bool, action }
 // bound to Y / Start / S and shown pinned at the bottom of the panel.
-function openOverlay(title, items, { onBack, idx = 0, primary } = {}) {
-  state.overlay = { title, items, idx, onBack, primary };
+// `subtitle` is a line under the title; `preview: true` shows a picture of the
+// focused item's `preview` path above the list.
+function openOverlay(title, items, { onBack, idx = 0, primary, subtitle, preview } = {}) {
+  state.overlay = { title, items, idx: Math.min(idx, Math.max(0, items.length - 1)), onBack, primary, subtitle, preview };
   el.overlay.classList.remove("hidden");
   renderOverlay();
 }
@@ -266,6 +270,10 @@ function closeOverlay() {
 function renderOverlay() {
   const o = state.overlay;
   el.overlayTitle.textContent = o.title;
+  el.overlaySubtitle.hidden = !o.subtitle;
+  // The marks keep a right-to-left ellipsis from reordering path punctuation.
+  el.overlaySubtitle.textContent = o.subtitle ? `\u200E${o.subtitle}\u200E` : "";
+  renderOverlayPreview();
   el.overlayList.replaceChildren(
     ...o.items.map((item, i) => {
       const li = document.createElement("li");
@@ -287,6 +295,22 @@ function renderOverlay() {
   );
   el.overlayList.children[o.idx]?.scrollIntoView({ block: "nearest" });
   renderOverlayFooter();
+}
+
+function renderOverlayPreview() {
+  const o = state.overlay;
+  const box = el.overlayPreview;
+  box.hidden = !o.preview;
+  if (!o.preview) return;
+  const path = o.items[o.idx]?.preview;
+  const img = box.querySelector("img");
+  const src = path ? fileSrc(path) : "";
+  if ((img.getAttribute("src") ?? "") === src) return; // unchanged: keep its loaded / failed state
+  img.onerror = () => box.classList.add("empty");
+  img.onload = () => box.classList.remove("empty");
+  box.classList.toggle("empty", !src);
+  if (src) img.src = src;
+  else img.removeAttribute("src");
 }
 
 // A row of segments; left/right (or a click on a segment) changes the value.
@@ -363,6 +387,9 @@ function handleOverlay(action) {
   switch (action) {
     case "up": o.idx = (o.idx - 1 + n) % n; return renderOverlay();
     case "down": o.idx = (o.idx + 1) % n; return renderOverlay();
+    // LB / RB (Q / E, PageUp / PageDown) jump a page in long lists.
+    case "prevTab": o.idx = Math.max(0, o.idx - PAGE); return renderOverlay();
+    case "nextTab": o.idx = Math.min(n - 1, o.idx + PAGE); return renderOverlay();
     case "left": case "right": {
       const item = o.items[o.idx];
       if (item?.slider) setSlider(item, item.slider.value + (action === "left" ? -1 : 1));
@@ -506,7 +533,29 @@ function openAppOptions(app, focusId) {
         toast(`${app.name} moved to ${c}`);
       },
     }));
+  const iconItems = [
+    {
+      id: "icon",
+      label: app.icon ? "Change icon" : "Set icon",
+      hint: app.icon ? fileName(app.icon) : "Pick a cover image from this PC",
+      action: () => openIconPicker(app),
+    },
+    ...(app.icon
+      ? [{
+          id: "clear-icon",
+          label: "Remove icon",
+          action: () => {
+            app.icon = "";
+            save();
+            renderTiles();
+            toast(`Removed the icon from ${app.name}`);
+            openAppOptions(app, "icon");
+          },
+        }]
+      : []),
+  ];
   const items = [
+    ...iconItems,
     ...exceptions,
     ...moves,
     {
@@ -523,6 +572,74 @@ function openAppOptions(app, focusId) {
     },
   ];
   openOverlay(app.name, items, { idx: Math.max(0, items.findIndex((it) => it.id === focusId)) });
+}
+
+// ---------------------------------------------------------------- icon picker
+
+let lastIconDir = null; // folder the picker last showed, reused next time
+
+function dirOf(path) {
+  const i = path.search(/[\\/][^\\/]*$/);
+  if (i < 0) return "";
+  // Keep the separator for drive roots ("C:\\").
+  return i <= 2 ? path.slice(0, i + 1) : path.slice(0, i);
+}
+
+function openIconPicker(app) {
+  const icon = app.icon && !/^(https?:|data:|blob:)/i.test(app.icon) ? expandVars(app.icon) : "";
+  browseIcons(app, lastIconDir ?? (icon ? dirOf(icon) : ""), icon);
+}
+
+let browseToken = 0;
+async function browseIcons(app, dir, focusPath) {
+  const token = ++browseToken;
+  const back = () => openAppOptions(app, "icon");
+  openOverlay("Choose an icon", [{ label: "Loading…" }], { onBack: back, subtitle: dir || "This PC" });
+
+  let listing;
+  try {
+    listing = await call("list_dir", { path: dir });
+  } catch (err) {
+    if (token !== browseToken || !state.overlay) return;
+    toast(String(err), true);
+    if (dir) return browseIcons(app, "", null); // e.g. a folder that was deleted
+    return back();
+  }
+  if (token !== browseToken || !state.overlay) return; // left the picker meanwhile
+  lastIconDir = listing.path;
+
+  const up = listing.parent !== null && listing.parent !== undefined
+    ? () => browseIcons(app, listing.parent, listing.path)
+    : back;
+  const items = listing.entries.map((e) =>
+    e.isDir
+      ? { label: `📁  ${e.name}`, path: e.path, action: () => browseIcons(app, e.path, null) }
+      : {
+          label: e.name,
+          path: e.path,
+          preview: e.path,
+          action: () => {
+            app.icon = e.path;
+            save();
+            renderTiles();
+            toast(`Icon set for ${app.name}`);
+            openAppOptions(app, "icon");
+          },
+        },
+  );
+  if (listing.parent !== null && listing.parent !== undefined) {
+    items.unshift({ label: "⬆  Up one folder", hint: listing.parent || "This PC", action: up });
+  }
+  if (!listing.entries.length) items.push({ label: "No folders or images here" });
+
+  const lower = focusPath?.toLowerCase();
+  const focus = lower ? items.findIndex((it) => it.path?.toLowerCase() === lower) : -1;
+  openOverlay("Choose an icon", items, {
+    onBack: up,
+    idx: focus >= 0 ? focus : 0,
+    subtitle: listing.path || "This PC",
+    preview: listing.entries.some((e) => !e.isDir),
+  });
 }
 
 async function openScan() {

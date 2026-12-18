@@ -1,0 +1,80 @@
+//! Folder listing for the in-launcher file browser (used to pick cover images).
+
+use serde::Serialize;
+use std::{fs, path::PathBuf};
+
+const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "ico", "svg"];
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listing {
+    /// The folder listed; empty for the top level ("This PC").
+    pub path: String,
+    /// Folder that Back goes to; None at the top level.
+    pub parent: Option<String>,
+    /// Folders first, then images, each sorted by name.
+    pub entries: Vec<Entry>,
+}
+
+/// Places shown at the top level: common user folders, then every drive.
+fn top_level() -> Vec<Entry> {
+    let mut entries = Vec::new();
+    if let Ok(home) = std::env::var("USERPROFILE") {
+        for name in ["Pictures", "Desktop", "Downloads", "Documents"] {
+            let p = PathBuf::from(&home).join(name);
+            if p.is_dir() {
+                entries.push(Entry { name: name.into(), path: p.to_string_lossy().into_owned(), is_dir: true });
+            }
+        }
+    }
+    for letter in b'A'..=b'Z' {
+        let root = format!("{}:\\", letter as char);
+        if PathBuf::from(&root).is_dir() {
+            entries.push(Entry { name: format!("Drive {}:", letter as char), path: root, is_dir: true });
+        }
+    }
+    entries
+}
+
+#[tauri::command]
+pub async fn list_dir(path: String) -> Result<Listing, String> {
+    if path.is_empty() {
+        return Ok(Listing { path, parent: None, entries: top_level() });
+    }
+    let dir = PathBuf::from(&path);
+    let read = fs::read_dir(&dir).map_err(|e| format!("Can't open {path}: {e}"))?;
+
+    let mut dirs = Vec::new();
+    let mut images = Vec::new();
+    for entry in read.filter_map(Result::ok) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || name.starts_with('$') {
+            continue;
+        }
+        let p = entry.path();
+        let is_dir = p.is_dir();
+        if !is_dir {
+            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+            if !IMAGE_EXTS.contains(&ext.as_str()) {
+                continue;
+            }
+        }
+        let e = Entry { name, path: p.to_string_lossy().into_owned(), is_dir };
+        if is_dir { dirs.push(e) } else { images.push(e) }
+    }
+    dirs.sort_by_key(|e| e.name.to_lowercase());
+    images.sort_by_key(|e| e.name.to_lowercase());
+    dirs.extend(images);
+
+    // A drive root's parent is the top level.
+    let parent = Some(dir.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
+    Ok(Listing { path: dir.to_string_lossy().into_owned(), parent, entries: dirs })
+}

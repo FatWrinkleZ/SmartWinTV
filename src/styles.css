@@ -284,6 +284,35 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
 .overlay.hidden .panel { transform: translateX(4rem); }
 
 .panel h2 { margin: 0 0.8rem 1.2rem; font-size: 1.7rem; font-weight: 700; }
+.panel h2:has(+ .panel-subtitle:not([hidden])) { margin-bottom: 0.3rem; }
+
+/* Current folder in the file browser. */
+.panel-subtitle {
+  margin: 0 0.8rem 1rem;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl; /* keep the end of long paths visible */
+  text-align: left;
+}
+
+/* Preview of the focused image in the file browser. */
+.panel-preview {
+  flex: none;
+  height: 12rem;
+  margin: 0 0.8rem 1rem;
+  border-radius: 0.8rem;
+  background: var(--surface-hi);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.panel-preview[hidden] { display: none; }
+.panel-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.panel-preview.empty img { display: none; }
+.panel-preview.empty::after { content: "No preview"; color: var(--text-dim); font-size: 0.9rem; }
 
 .menu-list {
   flex: 1 1 auto;

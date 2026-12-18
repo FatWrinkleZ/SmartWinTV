@@ -1,8 +1,77 @@
+<div align="center">
+
 # SmartWinTV
 
-A 10-foot, controller-friendly app launcher for Windows, built with **Tauri 2**: a Rust backend and a plain HTML/CSS/JS frontend (no framework, bundled with Vite).
+**Turn a Windows PC into a living-room console.**
 
-## Run it
+A 10-foot, controller-first app launcher for Windows, with a built-in controller mouse and on-screen keyboard so you never have to reach for a keyboard and mouse again.
+
+Built with **Tauri 2** · Rust backend · plain HTML/CSS/JS frontend
+
+<img src="screenshots/Home.png" alt="SmartWinTV home screen" width="900" />
+
+</div>
+
+---
+
+## Features
+
+### A home screen made for the couch
+
+Your apps sit in one row of big cover tiles, grouped into categories (**All**, **Games**, **Media**, **Programs**, **Other**). The focused app's name and category are shown large across the screen, with the clock in the corner and button hints along the bottom. Everything works with a gamepad, a TV remote or a keyboard.
+
+- **D-pad** to move, **A** to launch, **LB / RB** to switch category
+- **Scan for installed apps** finds programs in your Start Menu, so there's no config file to write
+- **One app at a time:** the launcher keeps track of what you opened, shows an *OPEN* badge on it, and comes back to the front by itself when you close it
+
+### Make it yours
+
+<p align="center">
+  <img src="screenshots/ChangeIcon.png" alt="App options menu with Change icon" width="900" />
+</p>
+
+Press **X** on any tile to open its options:
+
+- **Set icon / Change icon** opens a file browser inside the launcher, built for the controller. Browse your Pictures, Desktop or any drive, see a preview of each image, and pick a cover with **A**. Portrait 600×900 art (like SteamGridDB's grids) fits the tiles best.
+- **Move to…** puts the app in another category
+- **Per-app exceptions** turn off the controller mouse or the home shortcuts for apps with their own controller support, such as ES-DE or RetroArch
+- **Remove from launcher**
+
+### A built-in keyboard for every app
+
+<p align="center">
+  <img src="screenshots/CustomKeyboard.png" alt="On-screen keyboard typing a search in Plex" width="900" />
+</p>
+
+Click the left stick (**L3**) in any windowed app to bring up the on-screen keyboard, and type straight into whatever has focus: a search box, a browser address bar, a chat. Every button has a job, shown along the bottom of the keyboard:
+
+**A** type · **X** backspace · **Y** space · **LB / RB** move the caret · **LT** shift · **RT** symbols · **Start** enter
+
+### Your whole PC, from the gamepad
+
+<table>
+<tr>
+<td width="340"><img src="screenshots/GamepadAsMouse.png" alt="System menu with controller mouse settings" width="320" /></td>
+<td>
+
+Outside the launcher, the controller becomes a **mouse and keyboard** for windowed apps. The left stick moves the cursor, the right stick scrolls, and **A**, **B** and **Y** are left, right and middle click. Fullscreen games are left alone, so their own controller support keeps working.
+
+Press **Y / Start** (or **S** on a keyboard) to open the system menu:
+
+- **Controller mouse** on or off
+- **Cursor sensitivity** from 1 to 9 on a slider
+- **Sleep, Restart, Shut down** without leaving the couch
+- **Controls**, a full button reference inside the launcher
+
+Hold **Back + Start** or press the **Xbox button** in any app to get back home.
+
+</td>
+</tr>
+</table>
+
+---
+
+## Get started
 
 ```powershell
 npm install        # first time only
@@ -24,7 +93,7 @@ The first `npm run app` compiles the Rust side, which takes a few minutes. Later
 | App options   | X or C                   | X              |
 | System menu   | S                        | Y or Start     |
 | Category row  | Up to focus the pills, Left / Right to pick, Down to return | same on D-pad |
-| Jump category | Q / E, PageUp / PageDown | LB / RB        |
+| Jump category (a page, in menus) | Q / E, PageUp / PageDown | LB / RB |
 | Fullscreen    | F11                      |                |
 | Mouse cursor  | mouse                    | Left stick (LT = precision), RT clicks |
 
@@ -105,12 +174,13 @@ src-tauri/
   src/config.rs       load/save config.json, import from the old TvLauncher
   src/launcher.rs     launching apps, sleep/restart/shutdown
   src/scanner.rs      Start Menu scan for installed apps
+  src/files.rs        folder listing for the icon file browser
   src/desktop/        controller mouse + keyboard (XInput, SendInput, overlay window)
 ```
 
 Config is stored at `%APPDATA%\com.smartwintv.app\config.json`. Each app has `name`, `path` (exe, .lnk, .url, folder, or a URI such as `steam://rungameid/570`), `icon` (cover image path or https URL; tiles are 2:3 portrait like SteamGridDB's 600x900 grids, set by `--tile-ratio` in `src/styles.css`), `category` and `args`.
 
-`path`, `icon` and `args` can use Windows variables such as `%APPDATA%` or `%USERPROFILE%`, plus `%LAUNCHER%`, which is the launcher's own data folder. Put cover images in `%LAUNCHER%\AppIcons\` and reference them like this:
+`path`, `icon` and `args` can use Windows variables such as `%APPDATA%` or `%USERPROFILE%`, plus `%LAUNCHER%`, which is the launcher's own data folder. The easiest way to set `icon` is **Set icon** in an app's options (see above). To write it by hand, put cover images in `%LAUNCHER%\AppIcons\` and reference them like this:
 
 ```json
 "icon": "%LAUNCHER%\\AppIcons\\Plex.png"
@@ -123,14 +193,6 @@ Edit config.json while the launcher is closed, or it may overwrite your changes 
 1. Write a `#[tauri::command]` function in a module under `src-tauri/src/`.
 2. Add it to `generate_handler![...]` in `src-tauri/src/lib.rs`.
 3. Call it from JS with `call("command_name", { arg })` from `src/api.js`, and add a mock there if you want browser mode to keep working.
-
-## Ideas for next steps
-
-- Extract exe icons in Rust and fetch cover art from SteamGridDB
-- Sound effects for navigation
-- Edit/rename apps and pick cover images from the UI
-- Category manager, search, reordering
-- Start with Windows (`tauri-plugin-autostart`) and a global hotkey to bring the launcher back to the front (`tauri-plugin-global-shortcut`)
 
 ## License
 

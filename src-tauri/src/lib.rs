@@ -1,6 +1,7 @@
 mod config;
 #[cfg_attr(not(windows), path = "desktop_stub.rs")]
 mod desktop;
+mod files;
 mod launcher;
 mod paths;
 mod scanner;
@@ -21,6 +22,7 @@ pub fn run() {
             config::get_config,
             config::save_config,
             config::import_tvlauncher_config,
+            files::list_dir,
             scanner::scan_programs,
             launcher::launch_app,
             launcher::power_action,

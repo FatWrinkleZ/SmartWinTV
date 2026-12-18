@@ -26,6 +26,19 @@ const mock = {
     ["Blender", "GIMP", "OBS Studio", "VLC media player", "Visual Studio Code"].map((name) => ({
       name, path: `C:\\ProgramData\\Start Menu\\${name}.lnk`,
     })),
+  list_dir: ({ path }) =>
+    path
+      ? {
+          path,
+          parent: path.includes("\\Pictures\\") ? "C:\\Mock\\Pictures" : "",
+          entries: path.endsWith("Covers")
+            ? []
+            : [
+                { name: "Covers", path: `${path}\\Covers`, isDir: true },
+                { name: "missing.png", path: `${path}\\missing.png`, isDir: false },
+              ],
+        }
+      : { path: "", parent: null, entries: [{ name: "Pictures", path: "C:\\Mock\\Pictures", isDir: true }] },
   launch_app: ({ path }) => console.info("[mock] launch", path),
   power_action: ({ action }) => console.info("[mock] power", action),
   set_controller_mouse: ({ enabled }) => console.info("[mock] controller mouse", enabled),
