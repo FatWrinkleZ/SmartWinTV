@@ -1,0 +1,134 @@
+//! Persistent launcher config, stored as JSON in the app config dir
+//! (%APPDATA%\com.mycustomtvlauncher.app\config.json on Windows).
+
+use serde::{Deserialize, Serialize};
+use std::{collections::HashSet, fs, path::PathBuf};
+use tauri::{AppHandle, Manager};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AppEntry {
+    pub name: String,
+    /// .exe, .lnk, .url, folder, or a URI such as steam://rungameid/123
+    pub path: String,
+    /// Optional cover image (absolute path or https URL).
+    pub icon: String,
+    pub category: String,
+    /// Optional command-line arguments (only used for .exe targets).
+    pub args: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    pub show_clock: bool,
+    pub fullscreen: bool,
+    /// Optional wallpaper image path; empty = animated gradient.
+    pub wallpaper: String,
+    /// Drive windowed apps with the controller (mouse + on-screen keyboard).
+    pub controller_mouse: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { show_clock: true, fullscreen: true, wallpaper: String::new(), controller_mouse: true }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub apps: Vec<AppEntry>,
+    pub categories: Vec<String>,
+    pub settings: Settings,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            apps: Vec::new(),
+            categories: ["Games", "Media", "Programs", "Other"].map(String::from).to_vec(),
+            settings: Settings::default(),
+        }
+    }
+}
+
+fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    Ok(dir.join("config.json"))
+}
+
+pub(crate) fn read_config(app: &AppHandle) -> Result<Config, String> {
+    let path = config_path(app)?;
+    if !path.exists() {
+        return Ok(Config::default());
+    }
+    let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    match serde_json::from_str(&text) {
+        Ok(cfg) => Ok(cfg),
+        Err(e) => {
+            // Keep the broken file so nothing is lost, then start fresh.
+            let _ = fs::copy(&path, path.with_extension("json.bak"));
+            eprintln!("config.json is invalid ({e}); backed up to config.json.bak");
+            Ok(Config::default())
+        }
+    }
+}
+
+fn write_config(app: &AppHandle, config: &Config) -> Result<(), String> {
+    let path = config_path(app)?;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let json = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
+    // Write to a temp file then rename, so a crash never leaves a half-written config.
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_config(app: AppHandle) -> Result<Config, String> {
+    read_config(&app)
+}
+
+#[tauri::command]
+pub fn save_config(app: AppHandle, config: Config) -> Result<(), String> {
+    write_config(&app, &config)
+}
+
+/// Merges apps from the original Python TvLauncher
+/// (%APPDATA%\TVLauncher\launcher_apps.json) into this launcher's config.
+/// Returns the updated config and how many apps were added.
+#[tauri::command]
+pub fn import_tvlauncher_config(app: AppHandle) -> Result<(Config, usize), String> {
+    let appdata = std::env::var("APPDATA").map_err(|_| "APPDATA is not set".to_string())?;
+    let old_path = PathBuf::from(appdata).join("TVLauncher").join("launcher_apps.json");
+    let text = fs::read_to_string(&old_path)
+        .map_err(|_| format!("No TvLauncher config found at {}", old_path.display()))?;
+    let old: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+
+    let mut config = read_config(&app)?;
+    let mut existing: HashSet<String> = config.apps.iter().map(|a| a.name.to_lowercase()).collect();
+    let mut added = 0;
+
+    for item in old.get("apps").and_then(|v| v.as_array()).into_iter().flatten() {
+        let field = |k: &str| item.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let (name, path) = (field("name"), field("path"));
+        if name.is_empty() || path.is_empty() || !existing.insert(name.to_lowercase()) {
+            continue;
+        }
+        // TvLauncher used the exe itself as "icon" when it had no cover art.
+        let icon = field("icon");
+        let icon = if icon == path || icon.to_lowercase().ends_with(".exe") { String::new() } else { icon };
+        let category = Some(field("category")).filter(|c| !c.is_empty()).unwrap_or_else(|| "Other".into());
+        if !config.categories.contains(&category) {
+            config.categories.push(category.clone());
+        }
+        config.apps.push(AppEntry { name, path, icon, category, args: field("args") });
+        added += 1;
+    }
+
+    write_config(&app, &config)?;
+    Ok((config, added))
+}

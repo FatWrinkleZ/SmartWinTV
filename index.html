@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MyCustomTvLauncher</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/main.js" defer></script>
+  </head>
+  <body>
+    <div id="backdrop" aria-hidden="true">
+      <div class="backdrop-layer" id="backdrop-a"></div>
+      <div class="backdrop-layer" id="backdrop-b"></div>
+      <div class="backdrop-shade"></div>
+    </div>
+
+    <header class="topbar">
+      <nav id="tabs" class="tabs" aria-label="Categories"></nav>
+      <div id="clock" class="clock">
+        <span id="time"></span>
+        <span id="date"></span>
+      </div>
+    </header>
+
+    <main class="hero">
+      <p id="hero-category" class="eyebrow"></p>
+      <h1 id="hero-title"></h1>
+      <p id="hero-sub" class="hero-sub"></p>
+      <p id="now-running" class="now-running" hidden>
+        <span class="pulse" aria-hidden="true"></span>
+        <span id="now-running-text"></span>
+        <span class="now-running-hint">Close it to launch something else · <kbd class="btn-y">Y</kbd> Menu to switch or close</span>
+      </p>
+    </main>
+
+    <section class="rail" aria-label="Apps">
+      <div id="tiles" class="tiles"></div>
+    </section>
+
+    <footer class="hints">
+      <span><kbd class="btn-a">A</kbd> Launch</span>
+      <span><kbd class="btn-x">X</kbd> Options</span>
+      <span><kbd class="btn-y">Y</kbd> Menu</span>
+      <span><kbd>LB</kbd><kbd>RB</kbd> Category</span>
+    </footer>
+
+    <div id="overlay" class="overlay hidden" role="dialog" aria-modal="true">
+      <div class="panel">
+        <h2 id="overlay-title"></h2>
+        <ul id="overlay-list" class="menu-list"></ul>
+        <div id="overlay-footer" class="panel-footer"></div>
+      </div>
+    </div>
+
+    <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-card">
+        <h2 id="modal-title">Controls</h2>
+        <div id="modal-body" class="modal-body"></div>
+        <div class="modal-actions">
+          <button id="modal-ok" class="modal-ok"><kbd class="btn-a">A</kbd> OK</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status"></div>
+  </body>
+</html>

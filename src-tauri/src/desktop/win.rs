@@ -1,0 +1,141 @@
+//! Window helpers: foreground detection and the non-activating overlay.
+
+use std::collections::HashSet;
+use windows::core::BOOL;
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+pub fn hwnd(raw: isize) -> HWND {
+    HWND(raw as *mut _)
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Foreground {
+    pub hwnd: isize,
+    /// The window belongs to this launcher process.
+    pub ours: bool,
+    /// Covers its whole monitor (a game or fullscreen video).
+    pub fullscreen: bool,
+    /// The desktop or taskbar rather than an app window.
+    pub shell: bool,
+    pub monitor_height: i32,
+}
+
+fn monitor_info(h: HWND) -> Option<MONITORINFO> {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe { GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut info) }
+        .as_bool()
+        .then_some(info)
+}
+
+fn class_name(h: HWND) -> String {
+    let mut buf = [0u16; 64];
+    let len = unsafe { GetClassNameW(h, &mut buf) }.max(0) as usize;
+    String::from_utf16_lossy(&buf[..len])
+}
+
+pub fn foreground() -> Option<Foreground> {
+    let h = unsafe { GetForegroundWindow() };
+    if h.0.is_null() {
+        return None;
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    let info = monitor_info(h)?;
+    let mut rect = RECT::default();
+    unsafe { GetWindowRect(h, &mut rect) }.ok()?;
+    let m = info.rcMonitor;
+    let covers = rect.left <= m.left && rect.top <= m.top && rect.right >= m.right && rect.bottom >= m.bottom;
+    // The desktop and taskbar also "cover" the screen but should get a mouse.
+    let shell = matches!(class_name(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd");
+    Some(Foreground {
+        hwnd: h.0 as isize,
+        ours: pid == std::process::id(),
+        fullscreen: covers && !shell,
+        shell,
+        monitor_height: m.bottom - m.top,
+    })
+}
+
+fn is_cloaked(h: HWND) -> bool {
+    let mut cloaked = 0u32;
+    unsafe { DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4) }.is_ok() && cloaked != 0
+}
+
+/// The window still exists and is shown (minimised counts as shown;
+/// hidden-to-tray and cloaked UWP frames do not).
+pub fn window_alive(raw: isize) -> bool {
+    let h = hwnd(raw);
+    let shown = unsafe { IsWindow(Some(h)).as_bool() && IsWindowVisible(h).as_bool() };
+    shown && !is_cloaked(h)
+}
+
+/// Every visible top-level window right now.
+pub fn visible_windows() -> HashSet<isize> {
+    unsafe extern "system" fn collect(h: HWND, out: LPARAM) -> BOOL {
+        let set = unsafe { &mut *(out.0 as *mut HashSet<isize>) };
+        if unsafe { IsWindowVisible(h) }.as_bool() {
+            set.insert(h.0 as isize);
+        }
+        BOOL(1)
+    }
+    let mut set = HashSet::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut set as *mut _ as isize));
+    }
+    set
+}
+
+/// Restores (if minimised) and focuses a window. Only works while one of
+/// our windows is in the foreground, which is the case when called from the launcher.
+pub fn bring_to_front(raw: isize) {
+    let h = hwnd(raw);
+    unsafe {
+        if IsIconic(h).as_bool() {
+            let _ = ShowWindow(h, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(h);
+    }
+}
+
+/// Asks a window to close, as if its X button was clicked.
+pub fn close_window(raw: isize) {
+    unsafe {
+        let _ = PostMessageW(Some(hwnd(raw)), WM_CLOSE, WPARAM(0), LPARAM(0));
+    }
+}
+
+/// Makes a window click-through-safe: it never activates or takes focus,
+/// so keystrokes keep going to the app underneath.
+pub fn make_non_activating(raw: isize) {
+    let h = hwnd(raw);
+    unsafe {
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        SetWindowLongPtrW(h, GWL_EXSTYLE, ex | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0) as isize);
+    }
+}
+
+/// Shows the overlay over the work area of the monitor `near` is on, without activating it.
+pub fn show_overlay(overlay: isize, near: isize) {
+    let Some(info) = monitor_info(hwnd(near)) else { return };
+    let r = info.rcWork;
+    unsafe {
+        let _ = SetWindowPos(
+            hwnd(overlay),
+            Some(HWND_TOPMOST),
+            r.left,
+            r.top,
+            r.right - r.left,
+            r.bottom - r.top,
+            SWP_NOACTIVATE | SWP_SHOWWINDOW,
+        );
+    }
+}
+
+pub fn hide_overlay(overlay: isize) {
+    unsafe {
+        let _ = ShowWindow(hwnd(overlay), SW_HIDE);
+    }
+}

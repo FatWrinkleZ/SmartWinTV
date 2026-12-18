@@ -1,0 +1,587 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { call, fileSrc, isTauri, loadPathVars, onEvent } from "./api.js";
+import { initInput } from "./input.js";
+import { renderControls } from "./controls.js";
+
+const ALL = "All";
+const LAUNCH_COOLDOWN_MS = 3000;
+
+const $ = (id) => document.getElementById(id);
+const el = {
+  tabs: $("tabs"), tiles: $("tiles"), clock: $("clock"), time: $("time"), date: $("date"),
+  heroCategory: $("hero-category"), heroTitle: $("hero-title"), heroSub: $("hero-sub"),
+  backdropA: $("backdrop-a"), backdropB: $("backdrop-b"),
+  overlay: $("overlay"), overlayTitle: $("overlay-title"), overlayList: $("overlay-list"),
+  overlayFooter: $("overlay-footer"),
+  modal: $("modal"), modalBody: $("modal-body"), modalOk: $("modal-ok"),
+  nowRunning: $("now-running"), nowRunningText: $("now-running-text"),
+  toast: $("toast"),
+};
+
+const state = {
+  config: null,
+  cat: 0,         // index into tabs()
+  idx: 0,         // index into visibleApps()
+  zone: "tiles",  // "tiles" | "tabs": which row has focus on the home screen
+  overlay: null,  // { title, items, idx, onBack }
+  session: null,  // { name, path, running } while a launched app is still open
+  modal: null,    // { onClose } while the Controls pop-up is open
+  lastLaunch: 0,
+};
+
+// ---------------------------------------------------------------- helpers
+
+const tabs = () => [ALL, ...state.config.categories];
+const currentTab = () => tabs()[state.cat];
+const visibleApps = () =>
+  currentTab() === ALL ? state.config.apps : state.config.apps.filter((a) => a.category === currentTab());
+const focusedApp = () => visibleApps()[state.idx];
+
+function hueOf(text) {
+  let h = 0;
+  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
+}
+
+function initials(name) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+}
+
+function fileName(path) {
+  return path.split(/[\\/]/).pop() || path;
+}
+
+async function save() {
+  try {
+    await call("save_config", { config: state.config });
+  } catch (err) {
+    toast(`Could not save: ${err}`, true);
+  }
+}
+
+let toastTimer;
+function toast(message, isError = false) {
+  el.toast.textContent = message;
+  el.toast.classList.toggle("error", isError);
+  el.toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.remove("show"), 2800);
+}
+
+// ---------------------------------------------------------------- rendering
+
+function renderTabs() {
+  el.tabs.replaceChildren(
+    ...tabs().map((name, i) => {
+      const b = document.createElement("button");
+      b.className = "tab" + (i === state.cat ? " active" : "");
+      b.textContent = name;
+      b.addEventListener("click", () => setCategory(i));
+      return b;
+    }),
+  );
+}
+
+function renderTiles() {
+  const apps = visibleApps();
+  if (!apps.length) {
+    const empty = document.createElement("div");
+    empty.className = "tile empty focused";
+    empty.innerHTML = `<span class="tile-label">No apps here yet</span>
+      <span class="tile-hint">Press <kbd class="btn-y">Y</kbd> / <kbd>S</kbd> to scan for apps</span>`;
+    el.tiles.replaceChildren(empty);
+    el.tiles.style.transform = "translateX(0)";
+    renderHero();
+    return;
+  }
+
+  el.tiles.replaceChildren(
+    ...apps.map((app, i) => {
+      const tile = document.createElement("button");
+      tile.className = "tile";
+      tile.style.setProperty("--hue", hueOf(app.name));
+      tile.innerHTML = `<span class="tile-initials"></span><span class="tile-label"></span>`;
+      tile.querySelector(".tile-initials").textContent = initials(app.name);
+      tile.querySelector(".tile-label").textContent = app.name;
+      if (app.icon) {
+        const img = new Image();
+        img.className = "tile-art";
+        img.alt = "";
+        img.decoding = "async";
+        img.src = fileSrc(app.icon);
+        img.onerror = () => img.remove();
+        tile.prepend(img);
+      }
+      tile.addEventListener("click", () => {
+        const wasTiles = state.zone === "tiles";
+        setZone("tiles");
+        if (state.idx === i && wasTiles) launch(app);
+        else setIndex(i);
+      });
+      return tile;
+    }),
+  );
+  renderFocus();
+}
+
+function renderFocus() {
+  const tiles = el.tiles.children;
+  [...tiles].forEach((t, i) => t.classList.toggle("focused", i === state.idx));
+  const tile = tiles[state.idx];
+  // Keep the focused tile anchored near the left, console-style.
+  if (tile) el.tiles.style.transform = `translateX(${-Math.max(0, tile.offsetLeft - tiles[0].offsetLeft)}px)`;
+  renderHero();
+}
+
+let backdropFlip = false;
+let backdropKey = "";
+function renderHero() {
+  const app = focusedApp();
+  el.heroCategory.textContent = app ? app.category : currentTab();
+  el.heroTitle.textContent = app ? app.name : "Nothing here yet";
+  el.heroSub.textContent = app ? fileName(app.path) : "";
+  renderSession();
+
+  // Cross-fade the blurred backdrop between two layers.
+  const wallpaper = state.config.settings.wallpaper;
+  const art = app?.icon || wallpaper;
+  const key = art || `hue:${app ? hueOf(app.name) : 220}`;
+  if (key === backdropKey) return;
+  backdropKey = key;
+  backdropFlip = !backdropFlip;
+  const [show, hide] = backdropFlip ? [el.backdropA, el.backdropB] : [el.backdropB, el.backdropA];
+  show.style.backgroundImage = art ? `url("${fileSrc(art)}")` : "";
+  show.style.setProperty("--hue", app ? hueOf(app.name) : 220);
+  show.classList.toggle("gradient", !art);
+  show.classList.add("visible");
+  hide.classList.remove("visible");
+}
+
+function renderSession() {
+  const s = state.session;
+  el.nowRunning.hidden = !s;
+  if (s) el.nowRunningText.textContent = s.running ? `${s.name} is open` : `Starting ${s.name}…`;
+  [...el.tiles.children].forEach((tile, i) => {
+    const app = visibleApps()[i];
+    tile.classList.toggle("running", !!s && !!app && app.path === s.path);
+  });
+}
+
+function renderClock() {
+  el.clock.hidden = !state.config.settings.showClock;
+  const now = new Date();
+  el.time.textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  el.date.textContent = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+}
+
+function renderAll() {
+  renderTabs();
+  renderTiles();
+  renderClock();
+}
+
+// ---------------------------------------------------------------- home navigation
+
+function setCategory(i) {
+  const n = tabs().length;
+  state.cat = (i + n) % n;
+  state.idx = 0;
+  renderTabs();
+  renderTiles();
+}
+
+function setIndex(i) {
+  const n = visibleApps().length;
+  if (!n) return;
+  state.idx = Math.max(0, Math.min(n - 1, i));
+  renderFocus();
+}
+
+async function launch(app) {
+  if (!app) return;
+  const running = state.session;
+  if (running && running.path !== app.path) {
+    return toast(`${running.name} is still open. Close it first, or switch to it from the menu.`, true);
+  }
+  if (running) {
+    return call("session_focus").catch((e) => toast(String(e), true));
+  }
+  if (Date.now() - state.lastLaunch < LAUNCH_COOLDOWN_MS) return;
+  state.lastLaunch = Date.now();
+  toast(`Launching ${app.name}…`);
+  try {
+    await call("launch_app", { name: app.name, path: app.path, args: app.args || "" });
+  } catch (err) {
+    state.lastLaunch = 0;
+    toast(String(err), true);
+  }
+}
+
+function setZone(zone) {
+  state.zone = zone;
+  document.body.classList.toggle("zone-tabs", zone === "tabs");
+}
+
+function handleHome(action) {
+  // Available from either row.
+  switch (action) {
+    case "prevTab": return setCategory(state.cat - 1);
+    case "nextTab": return setCategory(state.cat + 1);
+    case "menu": return openSystemMenu();
+  }
+
+  if (state.zone === "tabs") {
+    switch (action) {
+      case "left": return setCategory(state.cat - 1);
+      case "right": return setCategory(state.cat + 1);
+      case "down": case "accept": case "back": return setZone("tiles");
+    }
+    return;
+  }
+
+  switch (action) {
+    case "left": return setIndex(state.idx - 1);
+    case "right": return setIndex(state.idx + 1);
+    case "up": return setZone("tabs");
+    case "accept": return launch(focusedApp());
+    case "options": return focusedApp() && openAppOptions(focusedApp());
+  }
+}
+
+// ---------------------------------------------------------------- overlays
+
+// `primary` is an optional { label: () => string, enabled: () => bool, action }
+// bound to Y / Start / S and shown pinned at the bottom of the panel.
+function openOverlay(title, items, { onBack, idx = 0, primary } = {}) {
+  state.overlay = { title, items, idx, onBack, primary };
+  el.overlay.classList.remove("hidden");
+  renderOverlay();
+}
+
+function closeOverlay() {
+  state.overlay = null;
+  el.overlay.classList.add("hidden");
+}
+
+function renderOverlay() {
+  const o = state.overlay;
+  el.overlayTitle.textContent = o.title;
+  el.overlayList.replaceChildren(
+    ...o.items.map((item, i) => {
+      const li = document.createElement("li");
+      li.className = "menu-item" + (i === o.idx ? " focused" : "") + (item.danger ? " danger" : "");
+      if ("checked" in item) li.classList.add("checkable", item.checked ? "checked" : "unchecked");
+      li.textContent = item.label;
+      if (item.hint) {
+        const hint = document.createElement("small");
+        hint.textContent = item.hint;
+        li.append(hint);
+      }
+      li.addEventListener("click", () => {
+        o.idx = i;
+        activateOverlayItem();
+      });
+      return li;
+    }),
+  );
+  el.overlayList.children[o.idx]?.scrollIntoView({ block: "nearest" });
+  renderOverlayFooter();
+}
+
+function renderOverlayFooter() {
+  const o = state.overlay;
+  const hasCheckboxes = o.items.some((it) => "checked" in it);
+  const hint = (btn, cls, text) => {
+    const span = document.createElement("span");
+    span.className = "footer-hint";
+    span.innerHTML = `<kbd class="${cls}">${btn}</kbd>`;
+    span.append(text);
+    return span;
+  };
+  const parts = [];
+  if (o.primary) {
+    const b = document.createElement("button");
+    b.className = "footer-primary" + (o.primary.enabled?.() === false ? " disabled" : "");
+    b.innerHTML = `<kbd class="btn-y">Y</kbd>`;
+    b.append(o.primary.label());
+    b.addEventListener("click", runPrimary);
+    parts.push(b);
+  }
+  parts.push(hint("A", "btn-a", hasCheckboxes ? "Select" : "OK"), hint("B", "", "Back"));
+  el.overlayFooter.replaceChildren(...parts);
+}
+
+function runPrimary() {
+  const p = state.overlay?.primary;
+  if (!p) return;
+  if (p.enabled?.() === false) return toast(p.disabledMessage || "Nothing to do yet", true);
+  p.action();
+}
+
+function activateOverlayItem() {
+  const o = state.overlay;
+  const item = o.items[o.idx];
+  if (!item) return;
+  if ("checked" in item) {
+    item.checked = !item.checked;
+    renderOverlay();
+    return;
+  }
+  item.action?.();
+}
+
+function handleOverlay(action) {
+  const o = state.overlay;
+  const n = o.items.length;
+  switch (action) {
+    case "up": o.idx = (o.idx - 1 + n) % n; return renderOverlay();
+    case "down": o.idx = (o.idx + 1) % n; return renderOverlay();
+    case "accept": return activateOverlayItem();
+    case "menu": if (o.primary) return runPrimary();
+    // falls through
+    case "back": return o.onBack ? o.onBack() : closeOverlay();
+  }
+}
+
+function confirm(title, onYes, danger = true) {
+  const back = () => openSystemMenu();
+  openOverlay(title, [
+    { label: "Yes", danger, action: () => { closeOverlay(); onYes(); } },
+    { label: "Cancel", action: back },
+  ], { onBack: back, idx: 1 });
+}
+
+function openSystemMenu(focusId) {
+  const power = (action) => () => call("power_action", { action }).catch((e) => toast(String(e), true));
+  const reopen = (id) => () => openSystemMenu(id);
+  const running = state.session;
+  const sessionItems = running
+    ? [
+        {
+          id: "switch",
+          label: `Switch to ${running.name}`,
+          hint: running.running ? "Still open" : "Starting…",
+          action: () => { closeOverlay(); call("session_focus").catch((e) => toast(String(e), true)); },
+        },
+        {
+          id: "close-app",
+          label: `Close ${running.name}`,
+          danger: true,
+          action: () => confirm(`Close ${running.name}?`, () =>
+            call("session_close")
+              .then(() => toast(`Closing ${running.name}…`))
+              .catch((e) => toast(String(e), true))),
+        },
+        {
+          id: "forget",
+          label: `Stop tracking ${running.name}`,
+          hint: "Use if it's closed but the launcher still thinks it's open",
+          action: () => { call("session_forget"); closeOverlay(); },
+        },
+      ]
+    : [];
+
+  const items = [
+    ...sessionItems,
+    { id: "scan", label: "Scan for installed apps", hint: "Start Menu shortcuts", action: openScan },
+    { id: "import", label: "Import from TvLauncher", hint: "Copies apps from the Python launcher", action: importOld },
+    { id: "fullscreen", label: "Toggle fullscreen", hint: "F11", action: () => { closeOverlay(); toggleFullscreen(); } },
+    {
+      id: "clock",
+      label: state.config.settings.showClock ? "Hide clock" : "Show clock",
+      action: () => {
+        state.config.settings.showClock = !state.config.settings.showClock;
+        renderClock();
+        save();
+        reopen("clock")();
+      },
+    },
+    {
+      id: "mouse",
+      label: `Controller mouse: ${state.config.settings.controllerMouse ? "On" : "Off"}`,
+      hint: "Use the controller as a mouse + keyboard in windowed apps",
+      action: () => {
+        const on = !state.config.settings.controllerMouse;
+        state.config.settings.controllerMouse = on;
+        call("set_controller_mouse", { enabled: on });
+        save();
+        reopen("mouse")();
+      },
+    },
+    { id: "controls", label: "Controls", hint: "Every button, in and out of the launcher", action: openControls },
+    { id: "sleep", label: "Sleep", action: () => confirm("Put the PC to sleep?", power("sleep"), false) },
+    { id: "restart", label: "Restart", danger: true, action: () => confirm("Restart the PC now?", power("restart")) },
+    { id: "shutdown", label: "Shut down", danger: true, action: () => confirm("Shut down the PC now?", power("shutdown")) },
+    { id: "quit", label: "Quit launcher", action: power("quit") },
+  ];
+  openOverlay("Menu", items, { idx: Math.max(0, items.findIndex((it) => it.id === focusId)) });
+}
+
+function openAppOptions(app) {
+  const moves = state.config.categories
+    .filter((c) => c !== app.category)
+    .map((c) => ({
+      label: `Move to ${c}`,
+      action: () => {
+        app.category = c;
+        save();
+        closeOverlay();
+        state.idx = Math.min(state.idx, Math.max(0, visibleApps().length - 1));
+        renderTiles();
+        toast(`${app.name} moved to ${c}`);
+      },
+    }));
+  openOverlay(app.name, [
+    ...moves,
+    {
+      label: "Remove from launcher",
+      danger: true,
+      action: () => {
+        state.config.apps = state.config.apps.filter((a) => a !== app);
+        save();
+        closeOverlay();
+        state.idx = Math.min(state.idx, Math.max(0, visibleApps().length - 1));
+        renderTiles();
+        toast(`Removed ${app.name}`);
+      },
+    },
+  ]);
+}
+
+async function openScan() {
+  openOverlay("Scanning…", [{ label: "Looking through the Start Menu…" }]);
+  const found = await call("scan_programs");
+  if (!state.overlay) return; // closed while scanning
+  const have = new Set(state.config.apps.map((a) => a.name.toLowerCase()));
+  const fresh = found.filter((f) => !have.has(f.name.toLowerCase()));
+  if (!fresh.length) {
+    openOverlay("Scan complete", [{ label: "No new apps found", action: openSystemMenu }], { onBack: openSystemMenu });
+    return;
+  }
+
+  const items = fresh.map((f) => ({ label: f.name, hint: fileName(f.path), checked: false, app: f }));
+  const selected = () => items.filter((i) => i.checked);
+  openOverlay(`Found ${fresh.length} apps`, items, {
+    onBack: openSystemMenu,
+    primary: {
+      label: () => `Add selected (${selected().length})`,
+      enabled: () => selected().length > 0,
+      disabledMessage: "Select at least one app with A first",
+      action: () => {
+        const chosen = selected();
+        for (const { app } of chosen) {
+          state.config.apps.push({ name: app.name, path: app.path, icon: "", category: "Programs", args: "" });
+        }
+        save();
+        closeOverlay();
+        renderTiles();
+        toast(`Added ${chosen.length} app${chosen.length === 1 ? "" : "s"} to Programs`);
+      },
+    },
+  });
+}
+
+async function importOld() {
+  try {
+    const [config, added] = await call("import_tvlauncher_config");
+    state.config = config;
+    closeOverlay();
+    renderAll();
+    toast(added ? `Imported ${added} apps from TvLauncher` : "Nothing new to import");
+  } catch (err) {
+    toast(String(err), true);
+  }
+}
+
+async function toggleFullscreen() {
+  if (!isTauri) return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  const win = getCurrentWindow();
+  const next = !(await win.isFullscreen());
+  await win.setFullscreen(next);
+  state.config.settings.fullscreen = next;
+  save();
+}
+
+// ---------------------------------------------------------------- controls pop-up
+
+function openControls() {
+  closeOverlay();
+  renderControls(el.modalBody);
+  el.modalBody.scrollTop = 0;
+  el.modal.classList.remove("hidden");
+  state.modal = {
+    onClose: () => {
+      openSystemMenu("controls");
+    },
+  };
+}
+
+function closeModal() {
+  const { onClose } = state.modal;
+  state.modal = null;
+  el.modal.classList.add("hidden");
+  onClose?.();
+}
+
+function handleModal(action) {
+  const step = el.modalBody.clientHeight * 0.4;
+  switch (action) {
+    case "up": return el.modalBody.scrollBy({ top: -step, behavior: "smooth" });
+    case "down": return el.modalBody.scrollBy({ top: step, behavior: "smooth" });
+    case "accept": case "back": case "menu": return closeModal();
+  }
+}
+
+// ---------------------------------------------------------------- startup
+
+function onAction(action) {
+  if (action === "fullscreen") return toggleFullscreen();
+  if (state.modal) return handleModal(action);
+  if (state.overlay) return handleOverlay(action);
+  handleHome(action);
+}
+
+function hideIdleCursor() {
+  let timer;
+  const wake = () => {
+    document.body.classList.remove("no-cursor");
+    clearTimeout(timer);
+    timer = setTimeout(() => document.body.classList.add("no-cursor"), 3000);
+  };
+  window.addEventListener("mousemove", wake);
+  wake();
+}
+
+async function start() {
+  try {
+    state.config = await call("get_config");
+    await loadPathVars();
+  } catch (err) {
+    toast(`Could not load config: ${err}`, true);
+    return;
+  }
+
+  if (isTauri && !state.config.settings.fullscreen) {
+    getCurrentWindow().setFullscreen(false);
+  }
+
+  state.session = await call("get_session");
+  onEvent("session", (session) => {
+    state.session = session;
+    renderSession();
+    if (state.overlay?.title === "Menu") openSystemMenu(state.overlay.items[state.overlay.idx]?.id);
+  });
+
+  renderAll();
+  setInterval(renderClock, 15_000);
+  window.addEventListener("resize", renderFocus);
+  hideIdleCursor();
+  el.modalOk.addEventListener("click", closeModal);
+
+  initInput(onAction, {
+    onPadChange: (connected, pad) =>
+      toast(`${connected ? "Controller connected" : "Controller disconnected"}: ${pad.id.split("(")[0].trim()}`),
+  });
+}
+
+start();

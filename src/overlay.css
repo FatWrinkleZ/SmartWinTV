@@ -1,0 +1,124 @@
+/* Overlay window: everything outside the keyboard and HUD is transparent. */
+:root {
+  --accent: #7c9cff;
+  --text: #f4f6fb;
+  --text-dim: rgba(244, 246, 251, 0.6);
+  --panel: rgba(14, 16, 24, 0.9);
+  --key: rgba(255, 255, 255, 0.08);
+  --key-special: rgba(255, 255, 255, 0.04);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-size: calc(100vw / 120);
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5em;
+  height: 1.5em;
+  padding: 0 0.4em;
+  margin-right: 0.2em;
+  border-radius: 0.75em;
+  background: rgba(255, 255, 255, 0.14);
+  font: 600 0.75em var(--font);
+}
+kbd.btn-a { background: #3fae5a; }
+kbd.btn-b { background: #d8434f; }
+kbd.btn-x { background: #3b7ddd; }
+kbd.btn-y { background: #d9a21b; color: #111; }
+
+/* ------------------------------------------------------------ HUD toast */
+.hud {
+  position: fixed;
+  top: 2.5rem;
+  left: 50%;
+  padding: 0.9rem 1.6rem;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.45);
+  font-size: 1.15rem;
+  font-weight: 600;
+  opacity: 0;
+  transform: translate(-50%, -1rem);
+  transition: opacity 0.25s, transform 0.3s var(--ease);
+}
+.hud.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ------------------------------------------------------------ keyboard */
+.osk {
+  position: fixed;
+  left: 50%;
+  bottom: 2rem;
+  width: min(64rem, 94vw);
+  padding: 1.2rem 1.2rem 0.9rem;
+  border-radius: 1.6rem;
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(1rem);
+  opacity: 0;
+  transform: translate(-50%, 2rem);
+  transition: opacity 0.2s, transform 0.3s var(--ease);
+}
+.osk.visible { opacity: 1; transform: translate(-50%, 0); }
+
+.osk-keys { display: flex; flex-direction: column; gap: 0.5rem; }
+.osk-row { display: flex; gap: 0.5rem; }
+
+.osk-key {
+  position: relative;
+  flex: 1 1 0;
+  height: 3.6rem;
+  display: grid;
+  place-items: center;
+  border-radius: 0.8rem;
+  background: var(--key);
+  font-size: 1.45rem;
+  font-weight: 500;
+  transition: background 0.12s, color 0.12s, transform 0.12s var(--ease), box-shadow 0.12s;
+}
+.osk-key.special { background: var(--key-special); font-size: 1.05rem; color: var(--text-dim); }
+.osk-key.on { color: var(--accent); }
+.osk-key small {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.5rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  opacity: 0.55;
+}
+
+.osk-key.focused {
+  background: var(--text);
+  color: #0b0c12;
+  transform: scale(1.06);
+  box-shadow: 0 0 1.4rem color-mix(in srgb, var(--accent) 60%, transparent);
+  z-index: 1;
+}
+
+.osk-key.pressed { animation: press 0.18s ease-out; }
+@keyframes press {
+  40% { transform: scale(0.92); background: var(--accent); color: #0b0c12; }
+}
+
+.osk-hints {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1.4rem;
+  margin-top: 0.9rem;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}

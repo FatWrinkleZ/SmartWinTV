@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MyCustomTvLauncher Overlay</title>
+    <link rel="stylesheet" href="/src/overlay.css" />
+    <script type="module" src="/src/overlay.js" defer></script>
+  </head>
+  <body>
+    <!-- Transparent, click-through, never-focused window drawn over other apps. -->
+    <div id="hud" class="hud"></div>
+
+    <section id="osk" class="osk" aria-label="On-screen keyboard">
+      <div id="osk-keys" class="osk-keys"></div>
+      <footer class="osk-hints">
+        <span><kbd class="btn-a">A</kbd> Type</span>
+        <span><kbd class="btn-x">X</kbd> Backspace</span>
+        <span><kbd class="btn-y">Y</kbd> Space</span>
+        <span><kbd>LB</kbd><kbd>RB</kbd> Move caret</span>
+        <span><kbd>LT</kbd> Shift</span>
+        <span><kbd>RT</kbd> Symbols</span>
+        <span><kbd>Start</kbd> Enter</span>
+        <span><kbd class="btn-b">B</kbd> / <kbd>L3</kbd> Close</span>
+      </footer>
+    </section>
+  </body>
+</html>

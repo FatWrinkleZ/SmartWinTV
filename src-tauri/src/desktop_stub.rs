@@ -1,0 +1,47 @@
+//! Controller mouse / on-screen keyboard are Windows-only for now.
+
+pub fn start(_app: tauri::AppHandle, _enabled: bool) {}
+
+#[tauri::command]
+pub fn set_controller_mouse(_enabled: bool) {}
+
+#[tauri::command]
+pub fn osk_type(_text: String) {}
+
+#[tauri::command]
+pub fn osk_key(_key: String) -> Result<(), String> {
+    Err("The on-screen keyboard is only implemented on Windows".into())
+}
+
+pub mod session {
+    #[derive(Debug, Clone, serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct SessionInfo {
+        pub name: String,
+        pub path: String,
+        pub running: bool,
+    }
+
+    pub fn current() -> Option<SessionInfo> {
+        None
+    }
+    pub fn begin(_app: &tauri::AppHandle, _name: String, _path: String) {}
+    pub fn focus() -> bool {
+        false
+    }
+
+    #[tauri::command]
+    pub fn get_session() -> Option<SessionInfo> {
+        None
+    }
+    #[tauri::command]
+    pub fn session_focus() -> Result<(), String> {
+        Err("Not supported on this platform".into())
+    }
+    #[tauri::command]
+    pub fn session_close() -> Result<(), String> {
+        Err("Not supported on this platform".into())
+    }
+    #[tauri::command]
+    pub fn session_forget(_app: tauri::AppHandle) {}
+}

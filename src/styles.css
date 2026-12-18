@@ -1,0 +1,506 @@
+/* ==========================================================================
+   Theme: tweak these to restyle the whole launcher.
+   ========================================================================== */
+:root {
+  --accent: #7c9cff;
+  --accent-2: #b57cff;
+  --danger: #ff6b7a;
+  --text: #f4f6fb;
+  --text-dim: rgba(244, 246, 251, 0.62);
+  --surface: rgba(18, 20, 30, 0.72);
+  --surface-hi: rgba(255, 255, 255, 0.1);
+  --radius: 1.1rem;
+  /* Tile shape: 2 / 3 matches SteamGridDB's 600x900 grids.
+     Use 16 / 9 for landscape covers (and widen --tile-w to ~17rem). */
+  --tile-ratio: 2 / 3;
+  --tile-w: 12rem;
+  --tile-gap: 1.4rem;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+
+  /* 1rem = 16px at 1920px wide; scales linearly for 720p..4K. */
+  font-size: calc(100vw / 120);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #07080c;
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+body {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  padding: 2.5rem 4rem 2rem;
+}
+
+body.no-cursor, body.no-cursor * { cursor: none !important; }
+
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  padding: 0 0.4em;
+  margin-right: 0.15em;
+  border-radius: 0.8em;
+  background: var(--surface-hi);
+  font: 600 0.75em var(--font);
+}
+kbd.btn-a { background: #3fae5a; }
+kbd.btn-x { background: #3b7ddd; }
+kbd.btn-y { background: #d9a21b; color: #111; }
+
+/* ==========================================================================
+   Backdrop
+   ========================================================================== */
+#backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+
+.backdrop-layer {
+  position: absolute;
+  inset: -4rem;
+  background-size: cover;
+  background-position: center;
+  filter: blur(2.5rem) saturate(1.3);
+  opacity: 0;
+  transform: scale(1.08);
+  transition: opacity 0.9s ease, transform 1.4s var(--ease);
+}
+.backdrop-layer.visible { opacity: 0.55; transform: scale(1); }
+
+.backdrop-layer.gradient {
+  filter: none;
+  background:
+    radial-gradient(60rem 40rem at 15% 20%, hsl(var(--hue) 75% 45% / 0.55), transparent 60%),
+    radial-gradient(50rem 40rem at 85% 75%, hsl(calc(var(--hue) + 60) 75% 40% / 0.45), transparent 60%),
+    #07080c;
+  animation: drift 24s ease-in-out infinite alternate;
+}
+.backdrop-layer.gradient.visible { opacity: 1; }
+
+@keyframes drift {
+  to { transform: scale(1.12) translate(2rem, -1.5rem); }
+}
+
+.backdrop-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 8, 12, 0.2) 0%, rgba(7, 8, 12, 0.35) 45%, rgba(7, 8, 12, 0.92) 100%);
+}
+
+/* ==========================================================================
+   Top bar
+   ========================================================================== */
+.topbar { display: flex; align-items: center; justify-content: space-between; }
+
+.tabs { display: flex; gap: 0.5rem; }
+
+.tab {
+  padding: 0.55rem 1.3rem;
+  border-radius: 999px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  transition: background 0.25s, color 0.25s;
+}
+.tab.active { background: var(--surface-hi); color: var(--text); }
+.tab:not(.active):hover { color: var(--text); }
+
+/* When focus is on the category row, the selected pill lights up
+   and the tiles step back. */
+body.zone-tabs .tab.active {
+  background: var(--text);
+  color: #0b0c12;
+  box-shadow: 0 0 1.6rem color-mix(in srgb, var(--accent) 60%, transparent);
+}
+body.zone-tabs .tile.focused {
+  transform: none;
+  opacity: 0.85;
+  box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.35);
+}
+body.zone-tabs .tile.focused ~ .tile { transform: none; }
+body.zone-tabs .tile.focused .tile-label { opacity: 0; }
+
+.clock { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.clock[hidden] { display: none; }
+#time { font-size: 2.2rem; font-weight: 300; letter-spacing: 0.02em; }
+#date { font-size: 0.95rem; color: var(--text-dim); }
+
+/* ==========================================================================
+   Hero (info about the focused app)
+   ========================================================================== */
+.hero { align-self: end; padding-bottom: 2rem; max-width: 60rem; }
+
+.eyebrow {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+#hero-title {
+  margin: 0;
+  font-size: 4.2rem;
+  font-weight: 700;
+  line-height: 1.05;
+  text-shadow: 0 0.3rem 2rem rgba(0, 0, 0, 0.5);
+}
+
+.hero-sub { margin: 0.6rem 0 0; color: var(--text-dim); font-size: 1rem; min-height: 1.2em; }
+
+/* ==========================================================================
+   Tile rail
+   ========================================================================== */
+.rail {
+  /* Let tiles slide off the left edge but keep room for the focus scale. */
+  margin: 0 -4rem;
+  padding: 1.6rem 4rem;
+  overflow: hidden;
+}
+
+.tiles {
+  display: flex;
+  gap: var(--tile-gap);
+  transition: transform 0.45s var(--ease);
+  will-change: transform;
+}
+
+.tile {
+  --hue: 220;
+  position: relative;
+  flex: 0 0 var(--tile-w);
+  aspect-ratio: var(--tile-ratio);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, hsl(var(--hue) 65% 46%), hsl(calc(var(--hue) + 45) 65% 28%));
+  box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.35);
+  opacity: 0.72;
+  transform-origin: left center;
+  transition: transform 0.35s var(--ease), opacity 0.35s, box-shadow 0.35s;
+}
+
+.tile-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.tile-initials {
+  font-size: 2.6rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.92);
+}
+.tile-art ~ .tile-initials { display: none; }
+
+.tile-label {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 1.6rem 1rem 0.7rem;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.tile.focused {
+  opacity: 1;
+  transform: scale(1.12);
+  z-index: 1;
+  box-shadow:
+    0 0 0 0.22rem var(--text),
+    0 0 2.5rem 0.4rem color-mix(in srgb, var(--accent) 55%, transparent),
+    0 1.4rem 3rem rgba(0, 0, 0, 0.55);
+}
+.tile.focused .tile-label { opacity: 1; }
+.tile.focused ~ .tile { transform: translateX(calc(var(--tile-w) * 0.12)); }
+
+.tile.empty {
+  flex-basis: calc(var(--tile-w) * 2.4);
+  height: calc(var(--tile-w) * 1.5);
+  aspect-ratio: auto;
+  background: var(--surface);
+  border: 0.15rem dashed var(--surface-hi);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.6rem;
+  box-shadow: none;
+  transform: none;
+}
+.tile.empty .tile-label { position: static; background: none; opacity: 1; padding: 0; text-align: center; font-size: 1.3rem; }
+.tile-hint { color: var(--text-dim); }
+
+/* ==========================================================================
+   Footer hints
+   ========================================================================== */
+.hints { display: flex; gap: 2rem; justify-content: flex-end; color: var(--text-dim); font-size: 0.95rem; }
+
+/* ==========================================================================
+   Overlay menus
+   ========================================================================== */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center end;
+  padding: 3rem;
+  background: rgba(4, 5, 8, 0.55);
+  backdrop-filter: blur(0.6rem);
+  transition: opacity 0.25s;
+  z-index: 10;
+}
+.overlay.hidden { opacity: 0; pointer-events: none; }
+
+.panel {
+  width: 30rem;
+  max-height: calc(100vh - 6rem);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 2rem 1.4rem;
+  border-radius: calc(var(--radius) * 1.4);
+  background: var(--surface);
+  border: 1px solid var(--surface-hi);
+  box-shadow: 0 2rem 5rem rgba(0, 0, 0, 0.5);
+  transform: translateX(0);
+  transition: transform 0.35s var(--ease);
+}
+.overlay.hidden .panel { transform: translateX(4rem); }
+
+.panel h2 { margin: 0 0.8rem 1.2rem; font-size: 1.7rem; font-weight: 700; }
+
+.menu-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 2.5rem;
+  scroll-padding-bottom: 2.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-hi) transparent;
+  /* Fade the bottom edge so it's obvious there is more to scroll. */
+  mask-image: linear-gradient(#000 calc(100% - 2.5rem), transparent);
+}
+
+.menu-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.8rem;
+  font-size: 1.15rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.menu-item small { font-size: 0.8rem; color: var(--text-dim); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-item.focused { background: var(--text); color: #0b0c12; }
+.menu-item.focused small { color: rgba(11, 12, 18, 0.6); }
+.menu-item.danger.focused { background: var(--danger); color: #fff; }
+
+.menu-item.checkable { padding-left: 3rem; position: relative; }
+.menu-item.checkable::before {
+  content: "";
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin-top: -0.6rem;
+  border-radius: 0.35rem;
+  border: 0.13rem solid currentColor;
+  opacity: 0.7;
+}
+.menu-item.checked::before { background: var(--accent); border-color: var(--accent); opacity: 1; }
+
+/* ==========================================================================
+   Toast
+   ========================================================================== */
+.toast {
+  position: fixed;
+  left: 50%;
+  top: 2.5rem;
+  padding: 0.8rem 1.4rem;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--surface-hi);
+  backdrop-filter: blur(1rem);
+  font-size: 1rem;
+  opacity: 0;
+  transform: translate(-50%, -1rem);
+  transition: opacity 0.3s, transform 0.3s var(--ease);
+  pointer-events: none;
+  z-index: 20;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.error { border-color: var(--danger); color: #ffd1d6; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
+}
+
+/* Pinned footer inside overlay panels: button hints + primary action. */
+.panel-footer {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  margin: 0.6rem 0.4rem 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--surface-hi);
+  color: var(--text-dim);
+  font-size: 0.95rem;
+}
+.panel-footer:empty { display: none; }
+.footer-hint { display: inline-flex; align-items: center; gap: 0.3rem; }
+
+.footer-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-right: auto;
+  padding: 0.6rem 1.1rem 0.6rem 0.7rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #0b0c12;
+  font-weight: 700;
+  transition: opacity 0.2s, background 0.2s;
+}
+.footer-primary.disabled { background: var(--surface-hi); color: var(--text-dim); }
+
+/* ==========================================================================
+   Controls pop-up
+   ========================================================================== */
+kbd.btn-b { background: #d8434f; }
+
+.modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 3rem;
+  background: rgba(4, 5, 8, 0.7);
+  backdrop-filter: blur(0.8rem);
+  transition: opacity 0.25s;
+  z-index: 15;
+}
+.modal.hidden { opacity: 0; pointer-events: none; }
+
+.modal-card {
+  width: min(104rem, 100%);
+  max-height: calc(100vh - 6rem);
+  display: flex;
+  flex-direction: column;
+  padding: 2.2rem 2.6rem 1.8rem;
+  border-radius: calc(var(--radius) * 1.6);
+  background: var(--surface);
+  border: 1px solid var(--surface-hi);
+  box-shadow: 0 2rem 6rem rgba(0, 0, 0, 0.6);
+  transform: scale(1);
+  transition: transform 0.35s var(--ease);
+}
+.modal.hidden .modal-card { transform: scale(0.96); }
+.modal-card h2 { margin: 0 0 1.4rem; font-size: 2rem; }
+
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-hi) transparent;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: 1.6rem 2.4rem;
+  align-content: start;
+}
+
+.controls-section h3 {
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.controls-section table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.controls-section td { padding: 0.42rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); vertical-align: middle; }
+.controls-section tr:last-child td { border-bottom: 0; }
+.controls-buttons { width: 1%; padding-right: 1rem !important; white-space: nowrap; color: var(--text-dim); }
+.controls-buttons kbd { margin: 0 0.1em; }
+
+.controls-note { margin: 0.7rem 0 0; font-size: 0.85rem; color: var(--text-dim); line-height: 1.4; }
+.controls-footer { grid-column: 1 / -1; margin: 0; padding-top: 1rem; border-top: 1px solid var(--surface-hi); }
+
+.modal-actions { display: flex; justify-content: flex-end; padding-top: 1.4rem; }
+.modal-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 2rem 0.75rem 1rem;
+  border-radius: 999px;
+  background: var(--text);
+  color: #0b0c12;
+  font-size: 1.1rem;
+  font-weight: 700;
+  box-shadow: 0 0 1.6rem color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* ==========================================================================
+   "App is open" indicator
+   ========================================================================== */
+.now-running {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 1.1rem 0 0;
+  padding: 0.55rem 1.1rem;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--surface-hi);
+  font-weight: 600;
+}
+.now-running[hidden] { display: none; }
+.now-running-hint { color: var(--text-dim); font-weight: 400; font-size: 0.9rem; }
+
+.pulse {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: #3fd17a;
+  box-shadow: 0 0 0 0 rgba(63, 209, 122, 0.6);
+  animation: pulse 1.8s ease-out infinite;
+}
+@keyframes pulse {
+  to { box-shadow: 0 0 0 0.7rem rgba(63, 209, 122, 0); }
+}
+
+.tile.running::after {
+  content: "OPEN";
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #3fd17a;
+  color: #07110b;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
