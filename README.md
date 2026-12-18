@@ -1,4 +1,4 @@
-# MyCustomTvLauncher
+# SmartWinTV
 
 A 10-foot, controller-friendly app launcher for Windows, built with **Tauri 2**: a Rust backend and a plain HTML/CSS/JS frontend (no framework, bundled with Vite).
 
