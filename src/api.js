@@ -18,7 +18,7 @@ const mock = {
     JSON.parse(localStorage.getItem(MOCK_KEY) || "null") ?? {
       apps: mockApps,
       categories: ["Games", "Media", "Programs", "Other"],
-      settings: { showClock: true, fullscreen: true, wallpaper: "", controllerMouse: true },
+      settings: { showClock: true, fullscreen: true, wallpaper: "", controllerMouse: true, mouseSpeed: 5 },
     },
   save_config: ({ config }) => localStorage.setItem(MOCK_KEY, JSON.stringify(config)),
   import_tvlauncher_config: () => { throw "Import only works inside the Tauri app"; },
@@ -29,6 +29,7 @@ const mock = {
   launch_app: ({ path }) => console.info("[mock] launch", path),
   power_action: ({ action }) => console.info("[mock] power", action),
   set_controller_mouse: ({ enabled }) => console.info("[mock] controller mouse", enabled),
+  set_mouse_speed: ({ level }) => console.info("[mock] mouse speed", level),
   get_session: () => null,
   session_focus: () => {},
   session_close: () => {},

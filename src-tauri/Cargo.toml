@@ -1,5 +1,5 @@
 [package]
-name = "my-custom-tv-launcher"
+name = "smartwintv"
 version = "0.1.0"
 description = "A custom 10-foot TV launcher for Windows"
 license = "MIT"
@@ -7,7 +7,7 @@ edition = "2021"
 
 [lib]
 # The `_lib` suffix avoids a name clash with the binary on Windows.
-name = "tv_launcher_lib"
+name = "smartwintv_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

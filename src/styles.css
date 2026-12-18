@@ -316,6 +316,18 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
 .menu-item.focused small { color: rgba(11, 12, 18, 0.6); }
 .menu-item.danger.focused { background: var(--danger); color: #fff; }
 
+.slider { display: flex; gap: 0.3rem; margin: 0.35rem 0 0.15rem; }
+.slider .seg {
+  flex: 1;
+  height: 0.55rem;
+  border-radius: 0.3rem;
+  background: currentColor;
+  opacity: 0.18;
+  transition: opacity 0.12s, background 0.12s;
+}
+.slider .seg.on { background: var(--accent); opacity: 1; }
+.slider .seg.mid { box-shadow: 0 0.35rem 0 -0.2rem currentColor; }
+
 .menu-item.checkable { padding-left: 3rem; position: relative; }
 .menu-item.checkable::before {
   content: "";

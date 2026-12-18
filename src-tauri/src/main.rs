@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    tv_launcher_lib::run()
+    smartwintv_lib::run()
 }

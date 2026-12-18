@@ -5,7 +5,9 @@
 //! focus. Mouse mode switches on by itself when the foreground window is not
 //! the launcher and not fullscreen (fullscreen games keep native controller
 //! input). Tap Back+Start to flip that choice for the current window; hold
-//! Back+Start (or press Guide) to jump back to the launcher.
+//! Back+Start (or press Guide) to jump back to the launcher. Apps can opt out of
+//! the controller mouse and of the home shortcuts (see `config::Exceptions`);
+//! the exceptions apply to every window in front while that launched app is open.
 
 pub mod session;
 mod sim;
@@ -13,14 +15,17 @@ mod win;
 mod xinput;
 
 use sim::Button;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use crate::config::Exceptions;
 use xinput::{Gamepad, XInput};
 
 static ENABLED: AtomicBool = AtomicBool::new(true);
+/// Cursor sensitivity, 1..=9 (5 = default). See `cursor_speed`.
+static SPEED_LEVEL: AtomicU8 = AtomicU8::new(DEFAULT_SPEED_LEVEL);
 
 const TICK: Duration = Duration::from_millis(8);
 const FOREGROUND_EVERY: Duration = Duration::from_millis(150);
@@ -33,7 +38,9 @@ const TOAST_FOR: Duration = Duration::from_millis(2200);
 const TRIGGER_THRESHOLD: u8 = 40;
 const LEFT_DEADZONE: f32 = 0.24;
 const RIGHT_DEADZONE: f32 = 0.27;
-const CURSOR_SPEED: f32 = 1500.0; // px/s at full tilt on a 1080p-tall screen
+const CURSOR_SPEED: f32 = 500.0;  // px/s at full tilt on a 1080p-tall screen, level 5
+pub const DEFAULT_SPEED_LEVEL: u8 = 5;
+pub const MAX_SPEED_LEVEL: u8 = 9;
 const PRECISION: f32 = 0.3;       // speed factor while LT is held
 const SCROLL_SPEED: f32 = 2400.0; // wheel units/s (120 = one notch)
 
@@ -109,6 +116,8 @@ struct Desktop {
     fg_checked: Instant,
     /// The user flipped the automatic on/off choice for the current window.
     manual: bool,
+    /// Exceptions of the app the launcher started, while it is open.
+    exceptions: Option<(String, Exceptions)>,
     active: bool,
     osk: bool,
     overlay_shown: bool,
@@ -132,6 +141,7 @@ impl Desktop {
             fg: win::Foreground::default(),
             fg_checked: now - FOREGROUND_EVERY,
             manual: false,
+            exceptions: None,
             active: false,
             osk: false,
             overlay_shown: false,
@@ -156,11 +166,15 @@ impl Desktop {
                 }
                 self.fg = fg;
             }
+            self.exceptions = session::exceptions();
         }
 
         self.handle_combos(cur, pressed, now);
 
-        let want = ENABLED.load(Ordering::Relaxed) && !self.fg.ours && (self.fg.fullscreen == self.manual);
+        let want = ENABLED.load(Ordering::Relaxed)
+            && !self.fg.ours
+            && !self.exc().no_controller_mouse
+            && (self.fg.fullscreen == self.manual);
         if want != self.active {
             self.set_active(want);
         }
@@ -187,19 +201,37 @@ impl Desktop {
 
     // ------------------------------------------------------------ global combos
 
+    /// Exceptions in effect right now (none when the launcher itself is in front).
+    fn exc(&self) -> Exceptions {
+        match &self.exceptions {
+            Some((_, e)) if !self.fg.ours => *e,
+            _ => Exceptions::default(),
+        }
+    }
+
+    fn exception_app(&self) -> &str {
+        self.exceptions.as_ref().map_or("this app", |(name, _)| name.as_str())
+    }
+
     fn handle_combos(&mut self, cur: u32, pressed: u32, now: Instant) {
+        // Apps can opt out of the home shortcuts (e.g. ES-DE / RetroArch).
+        let home_allowed = !self.fg.ours && !self.exc().no_guide_home;
+        if pressed & b(xinput::GUIDE) != 0 && home_allowed {
+            self.go_home();
+        }
+
+        // Back + Start: hold to go home, tap to flip the controller mouse.
         if cur & COMBO == COMBO {
             let start = *self.combo_start.get_or_insert(now);
             self.combo_seen = true;
-            if !self.combo_fired && now - start >= HOME_HOLD {
+            if !self.combo_fired && home_allowed && now - start >= HOME_HOLD {
                 self.combo_fired = true;
                 self.go_home();
             }
-        } else if self.combo_start.take().is_some() && !self.combo_fired {
-            self.toggle_manual(now);
-        }
-        if pressed & b(xinput::GUIDE) != 0 {
-            self.go_home();
+        } else if let Some(start) = self.combo_start.take() {
+            if !self.combo_fired && now - start < HOME_HOLD {
+                self.toggle_manual(now);
+            }
         }
     }
 
@@ -213,6 +245,10 @@ impl Desktop {
         }
         if !ENABLED.load(Ordering::Relaxed) {
             return self.toast("Controller mouse is turned off in the launcher menu", now);
+        }
+        if self.exc().no_controller_mouse {
+            let msg = format!("Controller mouse is off for {} (change it with X on its tile)", self.exception_app());
+            return self.toast(&msg, now);
         }
         self.manual = !self.manual;
         let on = self.fg.fullscreen == self.manual;
@@ -300,7 +336,7 @@ impl Desktop {
     fn move_cursor(&mut self, x: i16, y: i16, deadzone: f32, factor: f32, dt: f32) {
         let (vx, vy) = stick(x, y, deadzone);
         let scale = (self.fg.monitor_height as f32 / 1080.0).max(0.5);
-        let speed = CURSOR_SPEED * scale * factor * dt;
+        let speed = cursor_speed() * scale * factor * dt;
         self.move_acc.0 += vx * speed;
         self.move_acc.1 -= vy * speed; // stick up = screen up
         let (dx, dy) = (self.move_acc.0.trunc(), self.move_acc.1.trunc());
@@ -393,7 +429,8 @@ impl Desktop {
 
     fn toast(&mut self, message: &str, now: Instant) {
         self.toast_until = Some(now + TOAST_FOR);
-        let _ = self.app.emit_to("overlay", "hud", message);
+        let ms = TOAST_FOR.as_millis() as u64;
+        let _ = self.app.emit_to("overlay", "hud", serde_json::json!({ "message": message, "ms": ms }));
     }
 
     fn update_overlay(&mut self, now: Instant) {
@@ -431,8 +468,15 @@ impl Desktop {
     }
 }
 
-pub fn start(app: AppHandle, enabled: bool) {
+/// Each level is x1.41 the one below: level 1 = 1/4 of level 5, level 9 = 4x.
+fn cursor_speed() -> f32 {
+    let level = SPEED_LEVEL.load(Ordering::Relaxed) as f32;
+    CURSOR_SPEED * 2f32.powf((level - DEFAULT_SPEED_LEVEL as f32) / 2.0)
+}
+
+pub fn start(app: AppHandle, enabled: bool, speed: u8) {
     ENABLED.store(enabled, Ordering::Relaxed);
+    set_mouse_speed(speed);
     session::watch(app.clone());
 
     let overlay = app.get_webview_window("overlay").and_then(|w| {
@@ -472,6 +516,11 @@ pub fn start(app: AppHandle, enabled: bool) {
 #[tauri::command]
 pub fn set_controller_mouse(enabled: bool) {
     ENABLED.store(enabled, Ordering::Relaxed);
+}
+
+#[tauri::command]
+pub fn set_mouse_speed(level: u8) {
+    SPEED_LEVEL.store(level.clamp(1, MAX_SPEED_LEVEL), Ordering::Relaxed);
 }
 
 #[tauri::command]

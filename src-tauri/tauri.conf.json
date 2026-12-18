@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "MyCustomTvLauncher",
-  "version": "0.1.0",
-  "identifier": "com.mycustomtvlauncher.app",
+  "productName": "SmartWinTV",
+  "version": "0.1.1",
+  "identifier": "com.smartwintv.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "MyCustomTvLauncher",
+        "title": "SmartWinTV",
         "width": 1280,
         "height": 720,
         "fullscreen": true,
@@ -24,7 +24,7 @@
       {
         "label": "overlay",
         "url": "overlay.html",
-        "title": "MyCustomTvLauncher Overlay",
+        "title": "SmartWinTV Overlay",
         "visible": false,
         "transparent": true,
         "decorations": false,

@@ -1,9 +1,12 @@
 //! Controller mouse / on-screen keyboard are Windows-only for now.
 
-pub fn start(_app: tauri::AppHandle, _enabled: bool) {}
+pub fn start(_app: tauri::AppHandle, _enabled: bool, _speed: u8) {}
 
 #[tauri::command]
 pub fn set_controller_mouse(_enabled: bool) {}
+
+#[tauri::command]
+pub fn set_mouse_speed(_level: u8) {}
 
 #[tauri::command]
 pub fn osk_type(_text: String) {}
@@ -25,7 +28,8 @@ pub mod session {
     pub fn current() -> Option<SessionInfo> {
         None
     }
-    pub fn begin(_app: &tauri::AppHandle, _name: String, _path: String) {}
+    pub fn begin(_app: &tauri::AppHandle, _name: String, _path: String, _exceptions: crate::config::Exceptions) {}
+    pub fn refresh_exceptions(_config: &crate::config::Config) {}
     pub fn focus() -> bool {
         false
     }

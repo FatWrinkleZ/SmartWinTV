@@ -160,11 +160,12 @@ listen("osk-show", ({ payload: visible }) => {
 });
 
 let hudTimer;
-listen("hud", ({ payload }) => {
-  hudEl.textContent = payload;
+listen("hud", ({ payload: { message, ms } }) => {
+  hudEl.textContent = message;
   hudEl.classList.add("show");
   clearTimeout(hudTimer);
-  hudTimer = setTimeout(() => hudEl.classList.remove("show"), 1900);
+  // Fade out a little before Rust hides the overlay window.
+  hudTimer = setTimeout(() => hudEl.classList.remove("show"), Math.max(300, ms - 300));
 });
 
 render();

@@ -1,5 +1,5 @@
 //! Persistent launcher config, stored as JSON in the app config dir
-//! (%APPDATA%\com.mycustomtvlauncher.app\config.json on Windows).
+//! (%APPDATA%\com.smartwintv.app\config.json on Windows).
 
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, fs, path::PathBuf};
@@ -16,6 +16,34 @@ pub struct AppEntry {
     pub category: String,
     /// Optional command-line arguments (only used for .exe targets).
     pub args: String,
+    /// Per-app exceptions, applied while this app (or anything it opens) is in front.
+    /// Never act as a mouse/keyboard, e.g. for ES-DE or RetroArch.
+    pub disable_controller_mouse: bool,
+    /// Let the app have the home shortcuts (Guide button, hold Back+Start)
+    /// instead of returning to the launcher.
+    pub disable_guide_home: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Exceptions {
+    pub no_controller_mouse: bool,
+    pub no_guide_home: bool,
+}
+
+impl AppEntry {
+    pub fn exceptions(&self) -> Exceptions {
+        Exceptions {
+            no_controller_mouse: self.disable_controller_mouse,
+            no_guide_home: self.disable_guide_home,
+        }
+    }
+}
+
+impl Config {
+    /// Exceptions for the app entry with this exact path, if it exists.
+    pub fn exceptions_for(&self, path: &str) -> Exceptions {
+        self.apps.iter().find(|a| a.path == path).map(AppEntry::exceptions).unwrap_or_default()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,11 +55,13 @@ pub struct Settings {
     pub wallpaper: String,
     /// Drive windowed apps with the controller (mouse + on-screen keyboard).
     pub controller_mouse: bool,
+    /// Controller cursor sensitivity, 1..=9 (5 = middle).
+    pub mouse_speed: u8,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { show_clock: true, fullscreen: true, wallpaper: String::new(), controller_mouse: true }
+        Self { show_clock: true, fullscreen: true, wallpaper: String::new(), controller_mouse: true, mouse_speed: 5 }
     }
 }
 
@@ -50,6 +80,20 @@ impl Default for Config {
             categories: ["Games", "Media", "Programs", "Other"].map(String::from).to_vec(),
             settings: Settings::default(),
         }
+    }
+}
+
+/// The app was first called MyCustomTvLauncher (identifier com.mycustomtvlauncher.app).
+/// Moves that data folder (config.json, AppIcons, ...) to the current one, once.
+pub(crate) fn migrate_legacy_dir(app: &AppHandle) {
+    let Ok(dir) = app.path().app_config_dir() else { return };
+    let Some(old) = dir.parent().map(|p| p.join("com.mycustomtvlauncher.app")) else { return };
+    if dir.exists() || !old.is_dir() {
+        return;
+    }
+    match fs::rename(&old, &dir) {
+        Ok(()) => eprintln!("Moved data folder {} -> {}", old.display(), dir.display()),
+        Err(e) => eprintln!("Could not move old data folder {}: {e}", old.display()),
     }
 }
 
@@ -94,7 +138,10 @@ pub fn get_config(app: AppHandle) -> Result<Config, String> {
 
 #[tauri::command]
 pub fn save_config(app: AppHandle, config: Config) -> Result<(), String> {
-    write_config(&app, &config)
+    write_config(&app, &config)?;
+    // Exceptions edited while the app is open take effect right away.
+    crate::desktop::session::refresh_exceptions(&config);
+    Ok(())
 }
 
 /// Merges apps from the original Python TvLauncher
@@ -125,7 +172,7 @@ pub fn import_tvlauncher_config(app: AppHandle) -> Result<(Config, usize), Strin
         if !config.categories.contains(&category) {
             config.categories.push(category.clone());
         }
-        config.apps.push(AppEntry { name, path, icon, category, args: field("args") });
+        config.apps.push(AppEntry { name, path, icon, category, args: field("args"), ..Default::default() });
         added += 1;
     }
 

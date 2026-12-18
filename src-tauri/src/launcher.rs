@@ -47,7 +47,10 @@ pub fn launch_app(app: AppHandle, name: String, path: String, args: String) -> R
         // .lnk, .url, folders, documents: let the shell decide.
         app.opener().open_path(&expanded, None::<&str>).map_err(|e| e.to_string())?;
     }
-    session::begin(&app, name, path);
+    let exceptions = crate::config::read_config(&app)
+        .map(|c| c.exceptions_for(&path))
+        .unwrap_or_default();
+    session::begin(&app, name, path, exceptions);
     Ok(())
 }
 

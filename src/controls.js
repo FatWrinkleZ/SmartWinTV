@@ -10,7 +10,7 @@ export const CONTROLS = [
       ["Up", "Focus the category row (Left / Right to pick, Down to return)"],
       ["A", "Launch / select"],
       ["B", "Back"],
-      ["X", "App options (move, remove)"],
+      ["X", "App options (controller exceptions, move, remove)"],
       ["Y / Start", "Open this menu"],
       ["LB / RB", "Previous / next category"],
       ["Left stick", "Move the mouse cursor (hold LT for precision)"],
@@ -24,7 +24,7 @@ export const CONTROLS = [
       ["Back+Start", "Tap: controller mouse on / off for this window"],
       ["Back+Start / Guide", "Hold Back+Start, or press Guide: return to the launcher"],
     ],
-    note: "The controller mouse turns on by itself in windowed apps and stays off in fullscreen games.",
+    note: "The controller mouse turns on by itself in windowed apps and stays off in fullscreen games. Press X on an app's tile to turn the controller mouse or the home shortcuts off for that app.",
   },
   {
     title: "Mouse mode",

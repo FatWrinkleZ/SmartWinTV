@@ -10,10 +10,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let enabled = config::read_config(app.handle())
-                .map(|c| c.settings.controller_mouse)
-                .unwrap_or(true);
-            desktop::start(app.handle().clone(), enabled);
+            config::migrate_legacy_dir(app.handle());
+            let (enabled, speed) = config::read_config(app.handle())
+                .map(|c| (c.settings.controller_mouse, c.settings.mouse_speed))
+                .unwrap_or((true, 5));
+            desktop::start(app.handle().clone(), enabled, speed);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -25,6 +26,7 @@ pub fn run() {
             launcher::power_action,
             paths::get_path_vars,
             desktop::set_controller_mouse,
+            desktop::set_mouse_speed,
             desktop::osk_type,
             desktop::osk_key,
             desktop::session::get_session,
@@ -33,5 +35,5 @@ pub fn run() {
             desktop::session::session_forget,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running MyCustomTvLauncher");
+        .expect("error while running SmartWinTV");
 }

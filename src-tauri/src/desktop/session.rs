@@ -6,6 +6,7 @@
 //! the process we spawn is frequently gone long before the app is.
 
 use super::win;
+use crate::config::{Config, Exceptions};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -41,6 +42,7 @@ struct Session {
     phase: Phase,
     /// Windows that were already open when the app was launched.
     before: HashSet<isize>,
+    exceptions: Exceptions,
 }
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
@@ -64,13 +66,26 @@ fn notify(app: &AppHandle) {
     let _ = app.emit_to("main", "session", current());
 }
 
-pub fn begin(app: &AppHandle, name: String, path: String) {
+pub fn begin(app: &AppHandle, name: String, path: String, exceptions: Exceptions) {
     *lock() = Some(Session {
         info: SessionInfo { name, path, running: false },
         phase: Phase::Waiting { since: Instant::now() },
         before: win::visible_windows(),
+        exceptions,
     });
     notify(app);
+}
+
+/// The launched app's name and exceptions while it is open.
+pub fn exceptions() -> Option<(String, Exceptions)> {
+    lock().as_ref().map(|s| (s.info.name.clone(), s.exceptions))
+}
+
+/// Re-reads the running app's exceptions after the config was edited.
+pub fn refresh_exceptions(config: &Config) {
+    if let Some(s) = lock().as_mut() {
+        s.exceptions = config.exceptions_for(&s.info.path);
+    }
 }
 
 /// Brings the tracked app back to the front. Returns false if there is no window yet.

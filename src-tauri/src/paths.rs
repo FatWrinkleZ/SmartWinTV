@@ -1,5 +1,5 @@
 //! `%VAR%` expansion for paths in config.json, e.g.
-//! `%APPDATA%\com.mycustomtvlauncher.app\AppIcons\Plex.png` or the shorter
+//! `%APPDATA%\com.smartwintv.app\AppIcons\Plex.png` or the shorter
 //! `%LAUNCHER%\AppIcons\Plex.png` (%LAUNCHER% = this launcher's data folder).
 
 use std::collections::HashMap;

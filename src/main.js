@@ -272,6 +272,7 @@ function renderOverlay() {
       li.className = "menu-item" + (i === o.idx ? " focused" : "") + (item.danger ? " danger" : "");
       if ("checked" in item) li.classList.add("checkable", item.checked ? "checked" : "unchecked");
       li.textContent = item.label;
+      if (item.slider) li.append(renderSlider(item, i));
       if (item.hint) {
         const hint = document.createElement("small");
         hint.textContent = item.hint;
@@ -288,9 +289,34 @@ function renderOverlay() {
   renderOverlayFooter();
 }
 
+// A row of segments; left/right (or a click on a segment) changes the value.
+function renderSlider(item, i) {
+  const { value, min, max } = item.slider;
+  const bar = document.createElement("div");
+  bar.className = "slider";
+  for (let v = min; v <= max; v++) {
+    const seg = document.createElement("span");
+    seg.className = "seg" + (v <= value ? " on" : "") + (v === Math.round((min + max) / 2) ? " mid" : "");
+    seg.addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.overlay.idx = i;
+      setSlider(item, v);
+    });
+    bar.append(seg);
+  }
+  return bar;
+}
+
+function setSlider(item, v) {
+  const { min, max, value, onChange } = item.slider;
+  const next = Math.min(max, Math.max(min, v));
+  if (next !== value) onChange(next);
+}
+
 function renderOverlayFooter() {
   const o = state.overlay;
   const hasCheckboxes = o.items.some((it) => "checked" in it);
+  const focusedSlider = !!o.items[o.idx]?.slider;
   const hint = (btn, cls, text) => {
     const span = document.createElement("span");
     span.className = "footer-hint";
@@ -307,6 +333,7 @@ function renderOverlayFooter() {
     b.addEventListener("click", runPrimary);
     parts.push(b);
   }
+  if (focusedSlider) parts.push(hint("◀ ▶", "", "Adjust"));
   parts.push(hint("A", "btn-a", hasCheckboxes ? "Select" : "OK"), hint("B", "", "Back"));
   el.overlayFooter.replaceChildren(...parts);
 }
@@ -336,6 +363,11 @@ function handleOverlay(action) {
   switch (action) {
     case "up": o.idx = (o.idx - 1 + n) % n; return renderOverlay();
     case "down": o.idx = (o.idx + 1) % n; return renderOverlay();
+    case "left": case "right": {
+      const item = o.items[o.idx];
+      if (item?.slider) setSlider(item, item.slider.value + (action === "left" ? -1 : 1));
+      return;
+    }
     case "accept": return activateOverlayItem();
     case "menu": if (o.primary) return runPrimary();
     // falls through
@@ -384,7 +416,7 @@ function openSystemMenu(focusId) {
   const items = [
     ...sessionItems,
     { id: "scan", label: "Scan for installed apps", hint: "Start Menu shortcuts", action: openScan },
-    { id: "import", label: "Import from TvLauncher", hint: "Copies apps from the Python launcher", action: importOld },
+    //{ id: "import", label: "Import from TvLauncher", hint: "Copies apps from the Python launcher", action: importOld },
     { id: "fullscreen", label: "Toggle fullscreen", hint: "F11", action: () => { closeOverlay(); toggleFullscreen(); } },
     {
       id: "clock",
@@ -408,6 +440,22 @@ function openSystemMenu(focusId) {
         reopen("mouse")();
       },
     },
+    {
+      id: "speed",
+      label: `Controller cursor sensitivity: ${state.config.settings.mouseSpeed ?? 5}`,
+      hint: "Controller cursor speed (5 = default)",
+      slider: {
+        value: state.config.settings.mouseSpeed ?? 5,
+        min: 1,
+        max: 9,
+        onChange: (v) => {
+          state.config.settings.mouseSpeed = v;
+          call("set_mouse_speed", { level: v });
+          save();
+          reopen("speed")();
+        },
+      },
+    },
     { id: "controls", label: "Controls", hint: "Every button, in and out of the launcher", action: openControls },
     { id: "sleep", label: "Sleep", action: () => confirm("Put the PC to sleep?", power("sleep"), false) },
     { id: "restart", label: "Restart", danger: true, action: () => confirm("Restart the PC now?", power("restart")) },
@@ -417,7 +465,34 @@ function openSystemMenu(focusId) {
   openOverlay("Menu", items, { idx: Math.max(0, items.findIndex((it) => it.id === focusId)) });
 }
 
-function openAppOptions(app) {
+function openAppOptions(app, focusId) {
+  // Per-app exceptions; they apply while this app (and anything it opens) is in front.
+  const toggle = (id, key, label, offHint, onHint) => ({
+    id,
+    label: `${label}: ${app[key] ? "Off" : "On"}`,
+    hint: app[key] ? offHint : onHint,
+    action: () => {
+      app[key] = !app[key];
+      save();
+      openAppOptions(app, id);
+    },
+  });
+  const exceptions = [
+    toggle(
+      "mouse",
+      "disableControllerMouse",
+      "Controller mouse",
+      "Never acts as a mouse/keyboard while this app is open",
+      "Acts as a mouse in its windows (turn off for apps with controller support)",
+    ),
+    toggle(
+      "guide",
+      "disableGuideHome",
+      "Home shortcuts",
+      "Xbox button and Back + Start go to the app, not home",
+      "Xbox button / hold Back + Start return home (turn off for e.g. RetroArch)",
+    ),
+  ];
   const moves = state.config.categories
     .filter((c) => c !== app.category)
     .map((c) => ({
@@ -431,7 +506,8 @@ function openAppOptions(app) {
         toast(`${app.name} moved to ${c}`);
       },
     }));
-  openOverlay(app.name, [
+  const items = [
+    ...exceptions,
     ...moves,
     {
       label: "Remove from launcher",
@@ -445,7 +521,8 @@ function openAppOptions(app) {
         toast(`Removed ${app.name}`);
       },
     },
-  ]);
+  ];
+  openOverlay(app.name, items, { idx: Math.max(0, items.findIndex((it) => it.id === focusId)) });
 }
 
 async function openScan() {

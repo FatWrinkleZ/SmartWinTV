@@ -1,4 +1,4 @@
-# MyCustomTvLauncher
+# SmartWinTV
 
 A 10-foot, controller-friendly app launcher for Windows, built with **Tauri 2**: a Rust backend and a plain HTML/CSS/JS frontend (no framework, bundled with Vite).
 
@@ -42,12 +42,19 @@ When the window closes, the launcher waits ~3 s (in case a launcher/splash hands
 
 ## Controller mouse and on-screen keyboard (windowed apps)
 
-When the app in front is **not** the launcher and **not** fullscreen, the controller drives the mouse and keyboard. Fullscreen games are left alone so their own controller support works. Turn the feature off entirely in the launcher's menu ("Controller mouse").
+When the app in front is **not** the launcher and **not** fullscreen, the controller drives the mouse and keyboard. Fullscreen games are left alone so their own controller support works. Turn the feature off entirely in the launcher's menu ("Controller mouse"). "Mouse sensitivity" in the same menu sets the cursor speed from 1 to 9 (5 is the default; each step is about 1.4x the one below).
 
 | Anywhere outside the launcher | |
 |---|---|
 | Tap `Back` + `Start` | Turn the controller mouse on/off for the current window (e.g. on for a fullscreen video, off for a windowed game) |
-| Hold `Back` + `Start`, or `Guide` | Go back to the launcher |
+| Hold `Back` + `Start`, or `Guide` | Go back to the launcher, unless the app opted out (see below) |
+
+**Per-app exceptions:** press `X` on an app's tile in the launcher to switch these off for that app:
+
+- **Controller mouse:** never act as a mouse/keyboard while the app is open (for ES-DE, RetroArch, Steam Big Picture, ...)
+- **Home shortcuts:** let the app use the Guide button and Back + Start itself
+
+They're saved in config.json as `disableControllerMouse` / `disableGuideHome`, and apply to every window in front while that launched app is open, so emulators started by ES-DE are covered too.
 
 | Mouse mode | |
 |---|---|
@@ -80,7 +87,7 @@ When the app in front is **not** the launcher and **not** fullscreen, the contro
 
 The Rust side lives in `src-tauri/src/desktop/`; the keyboard layout and look are in `src/overlay.js` and `src/overlay.css`. Speeds and deadzones are constants at the top of `desktop/mod.rs`.
 
-Notes: if you also run JoyXOff/JoyToKey, close them to avoid double input. By default the Xbox Game Bar also opens on `Guide`; turn that off in Windows Settings > Gaming > Game Bar if it gets in the way. Typing into apps that run as administrator won't work unless the launcher also runs as administrator (a Windows restriction).
+Notes: if you also run JoyXOff/JoyToKey, close them to avoid double input. Typing into apps that run as administrator won't work unless the launcher also runs as administrator (a Windows restriction).
 
 ## Project layout
 
@@ -101,7 +108,7 @@ src-tauri/
   src/desktop/        controller mouse + keyboard (XInput, SendInput, overlay window)
 ```
 
-Config is stored at `%APPDATA%\com.mycustomtvlauncher.app\config.json`. Each app has `name`, `path` (exe, .lnk, .url, folder, or a URI such as `steam://rungameid/570`), `icon` (cover image path or https URL; tiles are 2:3 portrait like SteamGridDB's 600x900 grids, set by `--tile-ratio` in `src/styles.css`), `category` and `args`.
+Config is stored at `%APPDATA%\com.smartwintv.app\config.json`. Each app has `name`, `path` (exe, .lnk, .url, folder, or a URI such as `steam://rungameid/570`), `icon` (cover image path or https URL; tiles are 2:3 portrait like SteamGridDB's 600x900 grids, set by `--tile-ratio` in `src/styles.css`), `category` and `args`.
 
 `path`, `icon` and `args` can use Windows variables such as `%APPDATA%` or `%USERPROFILE%`, plus `%LAUNCHER%`, which is the launcher's own data folder. Put cover images in `%LAUNCHER%\AppIcons\` and reference them like this:
 
