@@ -146,7 +146,7 @@ function renderHero() {
 
   // Cross-fade the blurred backdrop between two layers.
   const wallpaper = state.config.settings.wallpaper;
-  const art = app?.icon || wallpaper;
+  const art = app?.hero || app?.icon || wallpaper;
   const key = art || `hue:${app ? hueOf(app.name) : 220}`;
   if (key === backdropKey) return;
   backdropKey = key;
@@ -155,6 +155,7 @@ function renderHero() {
   show.style.backgroundImage = art ? `url("${fileSrc(art)}")` : "";
   show.style.setProperty("--hue", app ? hueOf(app.name) : 220);
   show.classList.toggle("gradient", !art);
+  show.classList.toggle("hero-art", !!app?.hero);
   show.classList.add("visible");
   hide.classList.remove("visible");
 }
@@ -533,29 +534,31 @@ function openAppOptions(app, focusId) {
         toast(`${app.name} moved to ${c}`);
       },
     }));
-  const iconItems = [
+  // Set / change / remove for one of the app's images.
+  const imageItems = (field, noun, emptyHint) => [
     {
-      id: "icon",
-      label: app.icon ? "Change icon" : "Set icon",
-      hint: app.icon ? fileName(app.icon) : "Pick a cover image from this PC",
-      action: () => openIconPicker(app),
+      id: field,
+      label: `${app[field] ? "Change" : "Set"} ${noun}`,
+      hint: app[field] ? fileName(app[field]) : emptyHint,
+      action: () => openImagePicker(app, IMAGE_FIELDS[field]),
     },
-    ...(app.icon
+    ...(app[field]
       ? [{
-          id: "clear-icon",
-          label: "Remove icon",
+          id: `clear-${field}`,
+          label: `Remove ${noun}`,
           action: () => {
-            app.icon = "";
+            app[field] = "";
             save();
             renderTiles();
-            toast(`Removed the icon from ${app.name}`);
-            openAppOptions(app, "icon");
+            toast(`Removed the ${noun} from ${app.name}`);
+            openAppOptions(app, field);
           },
         }]
       : []),
   ];
   const items = [
-    ...iconItems,
+    ...imageItems("icon", "icon", "Cover image for the tile (portrait, 600×900 works best)"),
+    ...imageItems("hero", "hero image", "Background while the tile is focused (16:9 works best)"),
     ...exceptions,
     ...moves,
     {
@@ -574,27 +577,43 @@ function openAppOptions(app, focusId) {
   openOverlay(app.name, items, { idx: Math.max(0, items.findIndex((it) => it.id === focusId)) });
 }
 
-// ---------------------------------------------------------------- icon picker
+// ---------------------------------------------------------------- image picker
 
-let lastIconDir = null; // folder the picker last showed, reused next time
+// Which app field each picker sets, and the %LAUNCHER% folder it opens in
+// (created by Rust if missing).
+const IMAGE_FIELDS = {
+  icon: { field: "icon", kind: "icons", noun: "icon", title: "Choose an icon" },
+  hero: { field: "hero", kind: "heroes", noun: "hero image", title: "Choose a hero image" },
+};
 
-function dirOf(path) {
-  const i = path.search(/[\\/][^\\/]*$/);
-  if (i < 0) return "";
-  // Keep the separator for drive roots ("C:\\").
-  return i <= 2 ? path.slice(0, i + 1) : path.slice(0, i);
+const isUrl = (path) => /^(https?:|data:|blob:)/i.test(path);
+
+// Paths inside the launcher's data folder are saved as %LAUNCHER%\..., so the
+// config keeps working if the user profile moves.
+function shortenPath(path) {
+  const root = expandVars("%LAUNCHER%");
+  if (root === "%LAUNCHER%") return path;
+  const lower = path.toLowerCase();
+  const r = root.toLowerCase().replace(/[\\/]+$/, "");
+  return lower.startsWith(r + "\\") || lower.startsWith(r + "/") ? "%LAUNCHER%" + path.slice(r.length) : path;
 }
 
-function openIconPicker(app) {
-  const icon = app.icon && !/^(https?:|data:|blob:)/i.test(app.icon) ? expandVars(app.icon) : "";
-  browseIcons(app, lastIconDir ?? (icon ? dirOf(icon) : ""), icon);
+async function openImagePicker(app, spec) {
+  const current = app[spec.field] && !isUrl(app[spec.field]) ? expandVars(app[spec.field]) : "";
+  let dir = "";
+  try {
+    dir = await call("media_dir", { kind: spec.kind });
+  } catch (err) {
+    toast(String(err), true);
+  }
+  browseImages(app, spec, dir, current);
 }
 
 let browseToken = 0;
-async function browseIcons(app, dir, focusPath) {
+async function browseImages(app, spec, dir, focusPath) {
   const token = ++browseToken;
-  const back = () => openAppOptions(app, "icon");
-  openOverlay("Choose an icon", [{ label: "Loading…" }], { onBack: back, subtitle: dir || "This PC" });
+  const back = () => openAppOptions(app, spec.field);
+  openOverlay(spec.title, [{ label: "Loading…" }], { onBack: back, subtitle: dir || "This PC" });
 
   let listing;
   try {
@@ -602,39 +621,35 @@ async function browseIcons(app, dir, focusPath) {
   } catch (err) {
     if (token !== browseToken || !state.overlay) return;
     toast(String(err), true);
-    if (dir) return browseIcons(app, "", null); // e.g. a folder that was deleted
+    if (dir) return browseImages(app, spec, "", null); // e.g. a folder that was deleted
     return back();
   }
   if (token !== browseToken || !state.overlay) return; // left the picker meanwhile
-  lastIconDir = listing.path;
 
-  const up = listing.parent !== null && listing.parent !== undefined
-    ? () => browseIcons(app, listing.parent, listing.path)
-    : back;
+  const hasParent = listing.parent !== null && listing.parent !== undefined;
+  const up = hasParent ? () => browseImages(app, spec, listing.parent, listing.path) : back;
   const items = listing.entries.map((e) =>
     e.isDir
-      ? { label: `📁  ${e.name}`, path: e.path, action: () => browseIcons(app, e.path, null) }
+      ? { label: `📁  ${e.name}`, path: e.path, action: () => browseImages(app, spec, e.path, null) }
       : {
           label: e.name,
           path: e.path,
           preview: e.path,
           action: () => {
-            app.icon = e.path;
+            app[spec.field] = shortenPath(e.path);
             save();
             renderTiles();
-            toast(`Icon set for ${app.name}`);
-            openAppOptions(app, "icon");
+            toast(`${spec.noun[0].toUpperCase()}${spec.noun.slice(1)} set for ${app.name}`);
+            openAppOptions(app, spec.field);
           },
         },
   );
-  if (listing.parent !== null && listing.parent !== undefined) {
-    items.unshift({ label: "⬆  Up one folder", hint: listing.parent || "This PC", action: up });
-  }
-  if (!listing.entries.length) items.push({ label: "No folders or images here" });
+  if (hasParent) items.unshift({ label: "⬆  Up one folder", hint: listing.parent || "This PC", action: up });
+  if (!listing.entries.length) items.push({ label: "No folders or images here", hint: "Copy images into this folder, or go up to browse" });
 
   const lower = focusPath?.toLowerCase();
   const focus = lower ? items.findIndex((it) => it.path?.toLowerCase() === lower) : -1;
-  openOverlay("Choose an icon", items, {
+  openOverlay(spec.title, items, {
     onBack: up,
     idx: focus >= 0 ? focus : 0,
     subtitle: listing.path || "This PC",
@@ -664,7 +679,7 @@ async function openScan() {
       action: () => {
         const chosen = selected();
         for (const { app } of chosen) {
-          state.config.apps.push({ name: app.name, path: app.path, icon: "", category: "Programs", args: "" });
+          state.config.apps.push({ name: app.name, path: app.path, icon: "", hero: "", category: "Programs", args: "" });
         }
         save();
         closeOverlay();

@@ -2,6 +2,33 @@
 
 use serde::Serialize;
 use std::{fs, path::PathBuf};
+use tauri::{AppHandle, Manager};
+
+/// Folders inside the launcher's data folder (%LAUNCHER%) that the image
+/// pickers open in: (kind, folder name).
+const MEDIA_DIRS: &[(&str, &str)] = &[("icons", "AppIcons"), ("heroes", "HeroImages")];
+
+/// Creates every media folder that's missing. Called once at startup.
+pub fn ensure_media_dirs(app: &AppHandle) {
+    for (kind, _) in MEDIA_DIRS {
+        if let Err(e) = media_dir(app.clone(), kind.to_string()) {
+            eprintln!("{e}");
+        }
+    }
+}
+
+/// The folder for `kind` ("icons" or "heroes"), created if it doesn't exist.
+#[tauri::command]
+pub fn media_dir(app: AppHandle, kind: String) -> Result<String, String> {
+    let name = MEDIA_DIRS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map(|(_, name)| *name)
+        .ok_or_else(|| format!("Unknown media folder: {kind}"))?;
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?.join(name);
+    fs::create_dir_all(&dir).map_err(|e| format!("Can't create {}: {e}", dir.display()))?;
+    Ok(dir.to_string_lossy().into_owned())
+}
 
 const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "ico", "svg"];
 

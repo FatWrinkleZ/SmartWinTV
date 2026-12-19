@@ -32,7 +32,8 @@ Your apps sit in one row of big cover tiles, grouped into categories (**All**, *
 
 Press **X** on any tile to open its options:
 
-- **Set icon / Change icon** opens a file browser inside the launcher, built for the controller. Browse your Pictures, Desktop or any drive, see a preview of each image, and pick a cover with **A**. Portrait 600×900 art (like SteamGridDB's grids) fits the tiles best.
+- **Set icon / Change icon** opens a file browser inside the launcher, built for the controller, starting in `%LAUNCHER%\AppIcons`. Browse anywhere on the PC, see a preview of each image, and pick a cover with **A**. Portrait 600×900 art (like SteamGridDB's grids) fits the tiles best.
+- **Set hero image** works the same way, starting in `%LAUNCHER%\HeroImages`, and shows the image full screen behind the home screen while that app is focused. Wide 16:9 art fits best.
 - **Move to…** puts the app in another category
 - **Per-app exceptions** turn off the controller mouse or the home shortcuts for apps with their own controller support, such as ES-DE or RetroArch
 - **Remove from launcher**
@@ -178,9 +179,9 @@ src-tauri/
   src/desktop/        controller mouse + keyboard (XInput, SendInput, overlay window)
 ```
 
-Config is stored at `%APPDATA%\com.smartwintv.app\config.json`. Each app has `name`, `path` (exe, .lnk, .url, folder, or a URI such as `steam://rungameid/570`), `icon` (cover image path or https URL; tiles are 2:3 portrait like SteamGridDB's 600x900 grids, set by `--tile-ratio` in `src/styles.css`), `category` and `args`.
+Config is stored at `%APPDATA%\com.smartwintv.app\config.json`. Each app has `name`, `path` (exe, .lnk, .url, folder, or a URI such as `steam://rungameid/570`), `icon` (cover image path or https URL; tiles are 2:3 portrait like SteamGridDB's 600x900 grids, set by `--tile-ratio` in `src/styles.css`), `hero` (optional full-screen background shown sharp behind the home screen while the app is focused; without one, the icon is shown blurred), `category` and `args`.
 
-`path`, `icon` and `args` can use Windows variables such as `%APPDATA%` or `%USERPROFILE%`, plus `%LAUNCHER%`, which is the launcher's own data folder. The easiest way to set `icon` is **Set icon** in an app's options (see above). To write it by hand, put cover images in `%LAUNCHER%\AppIcons\` and reference them like this:
+`path`, `icon` and `args` can use Windows variables such as `%APPDATA%` or `%USERPROFILE%`, plus `%LAUNCHER%`, which is the launcher's own data folder. The easiest way to set `icon` and `hero` is **Set icon** / **Set hero image** in an app's options (see above). Those pickers open in `%LAUNCHER%\AppIcons\` and `%LAUNCHER%\HeroImages\`, which the launcher creates on startup, and save images from there as `%LAUNCHER%\...` paths. To write it by hand, reference them like this:
 
 ```json
 "icon": "%LAUNCHER%\\AppIcons\\Plex.png"

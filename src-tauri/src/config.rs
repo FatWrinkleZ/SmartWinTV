@@ -13,6 +13,9 @@ pub struct AppEntry {
     pub path: String,
     /// Optional cover image (absolute path or https URL).
     pub icon: String,
+    /// Optional full-screen background shown on the home screen while the app
+    /// is focused (absolute path or https URL); falls back to a blurred icon.
+    pub hero: String,
     pub category: String,
     /// Optional command-line arguments (only used for .exe targets).
     pub args: String,

@@ -26,6 +26,7 @@ const mock = {
     ["Blender", "GIMP", "OBS Studio", "VLC media player", "Visual Studio Code"].map((name) => ({
       name, path: `C:\\ProgramData\\Start Menu\\${name}.lnk`,
     })),
+  media_dir: ({ kind }) => `C:\\Mock\\Pictures\\${kind === "heroes" ? "HeroImages" : "AppIcons"}`,
   list_dir: ({ path }) =>
     path
       ? {

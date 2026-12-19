@@ -12,6 +12,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             config::migrate_legacy_dir(app.handle());
+            files::ensure_media_dirs(app.handle());
             let (enabled, speed) = config::read_config(app.handle())
                 .map(|c| (c.settings.controller_mouse, c.settings.mouse_speed))
                 .unwrap_or((true, 5));
@@ -23,6 +24,7 @@ pub fn run() {
             config::save_config,
             config::import_tvlauncher_config,
             files::list_dir,
+            files::media_dir,
             scanner::scan_programs,
             launcher::launch_app,
             launcher::power_action,

@@ -29,12 +29,15 @@ html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #07080c;
   color: var(--text);
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
+
+/* Only <html> gets the solid colour: a background on <body> would paint over
+   the z-index: -1 backdrop (hero image / blurred icon / gradient). */
+html { background: #07080c; }
 
 body {
   display: grid;
@@ -77,6 +80,10 @@ kbd.btn-y { background: #d9a21b; color: #111; }
   transition: opacity 0.9s ease, transform 1.4s var(--ease);
 }
 .backdrop-layer.visible { opacity: 0.55; transform: scale(1); }
+
+/* An app's hero image is shown sharp, edge to edge, instead of blurred. */
+.backdrop-layer.hero-art { inset: 0; filter: none; transform: scale(1.03); }
+.backdrop-layer.hero-art.visible { opacity: 1; transform: scale(1); }
 
 .backdrop-layer.gradient {
   filter: none;
