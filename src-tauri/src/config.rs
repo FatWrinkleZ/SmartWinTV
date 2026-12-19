@@ -25,12 +25,16 @@ pub struct AppEntry {
     /// Let the app have the home shortcuts (Guide button, hold Back+Start)
     /// instead of returning to the launcher.
     pub disable_guide_home: bool,
+    /// Keep the controller mouse on in this app's windows, fullscreen ones too,
+    /// without having to tap Back + Start (e.g. for a fullscreen browser or player).
+    pub cursor_always_active: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Exceptions {
     pub no_controller_mouse: bool,
     pub no_guide_home: bool,
+    pub always_mouse: bool,
 }
 
 impl AppEntry {
@@ -38,6 +42,7 @@ impl AppEntry {
         Exceptions {
             no_controller_mouse: self.disable_controller_mouse,
             no_guide_home: self.disable_guide_home,
+            always_mouse: self.cursor_always_active,
         }
     }
 }

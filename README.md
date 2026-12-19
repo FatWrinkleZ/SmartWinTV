@@ -123,8 +123,9 @@ When the app in front is **not** the launcher and **not** fullscreen, the contro
 
 - **Controller mouse:** never act as a mouse/keyboard while the app is open (for ES-DE, RetroArch, Steam Big Picture, ...)
 - **Home shortcuts:** let the app use the Guide button and Back + Start itself
+- **Cursor always active** (switch *on*): keep the controller mouse on in the app's windows, fullscreen ones too, so you never have to tap Back + Start for it (for a fullscreen browser, YouTube or a media player). A tap of Back + Start still turns it off for the current window
 
-They're saved in config.json as `disableControllerMouse` / `disableGuideHome`, and apply to every window in front while that launched app is open, so emulators started by ES-DE are covered too.
+They're saved in config.json as `disableControllerMouse` / `disableGuideHome` / `cursorAlwaysActive`, and apply to every window in front while that launched app is open, so emulators started by ES-DE are covered too.
 
 | Mouse mode | |
 |---|---|

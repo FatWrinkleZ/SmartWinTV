@@ -501,11 +501,29 @@ function openAppOptions(app, focusId) {
     hint: app[key] ? offHint : onHint,
     action: () => {
       app[key] = !app[key];
+      // No controller mouse at all overrides "always active".
+      if (key === "disableControllerMouse" && app[key]) app.cursorAlwaysActive = false;
       save();
       openAppOptions(app, id);
     },
   });
   const exceptions = [
+    {
+      id: "always-cursor",
+      label: `Cursor always active: ${app.cursorAlwaysActive ? "On" : "Off"}`,
+      hint: app.cursorAlwaysActive
+        ? "The controller mouse stays on in this app, fullscreen too"
+        : "Off: fullscreen windows need Back + Start to turn the cursor on",
+      action: () => {
+        app.cursorAlwaysActive = !app.cursorAlwaysActive;
+        if (app.cursorAlwaysActive && app.disableControllerMouse) {
+          app.disableControllerMouse = false;
+          toast("Controller mouse turned back on for this app");
+        }
+        save();
+        openAppOptions(app, "always-cursor");
+      },
+    },
     toggle(
       "mouse",
       "disableControllerMouse",

@@ -174,7 +174,7 @@ impl Desktop {
         let want = ENABLED.load(Ordering::Relaxed)
             && !self.fg.ours
             && !self.exc().no_controller_mouse
-            && (self.fg.fullscreen == self.manual);
+            && self.auto_on() != self.manual;
         if want != self.active {
             self.set_active(want);
         }
@@ -207,6 +207,13 @@ impl Desktop {
             Some((_, e)) if !self.fg.ours => *e,
             _ => Exceptions::default(),
         }
+    }
+
+    /// Whether the controller mouse is on for the current window before any
+    /// Back + Start tap: off for fullscreen windows (games keep their own
+    /// controller support), unless the app asked for the cursor always on.
+    fn auto_on(&self) -> bool {
+        self.exc().always_mouse || !self.fg.fullscreen
     }
 
     fn exception_app(&self) -> &str {
@@ -251,7 +258,7 @@ impl Desktop {
             return self.toast(&msg, now);
         }
         self.manual = !self.manual;
-        let on = self.fg.fullscreen == self.manual;
+        let on = self.auto_on() != self.manual;
         self.toast(if on { "Controller mouse on" } else { "Controller mouse off" }, now);
     }
 
