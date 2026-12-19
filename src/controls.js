@@ -11,7 +11,7 @@ export const CONTROLS = [
       ["A", "Launch / select"],
       ["B", "Back"],
       ["X", "App options (icon, hero image, controller exceptions, move, remove)"],
-      ["Y / Start", "Open this menu"],
+      ["Y / Start / Guide", "Open this menu"],
       ["LB / RB", "Previous / next category (in menus: jump a page)"],
       ["Left stick", "Move the mouse cursor (hold LT for precision)"],
       ["RT", "Click under the cursor"],
@@ -22,7 +22,8 @@ export const CONTROLS = [
     title: "Anywhere else",
     rows: [
       ["Back+Start", "Tap: controller mouse on / off for this window"],
-      ["Back+Start / Guide", "Hold Back+Start, or press Guide: return to the launcher"],
+      ["Back+Start", "Hold: return to the launcher"],
+      ["Guide (Xbox button)", "Menu: go home, close the app, or back to it"],
     ],
     note: "The controller mouse turns on by itself in windowed apps and stays off in fullscreen games. Press X on an app's tile to turn the controller mouse or the home shortcuts off for that app.",
   },

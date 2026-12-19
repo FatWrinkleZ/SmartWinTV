@@ -159,6 +159,23 @@ listen("osk-show", ({ payload: visible }) => {
   oskEl.classList.toggle("visible", visible);
 });
 
+const guideEl = document.getElementById("guide");
+const guideItemsEl = document.getElementById("guide-items");
+
+// Rust sends { items: [label, ...], idx } while the menu is open, null to hide it.
+listen("guide-menu", ({ payload }) => {
+  guideEl.classList.toggle("visible", !!payload);
+  if (!payload) return;
+  guideItemsEl.replaceChildren(
+    ...payload.items.map((text, i) => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      if (i === payload.idx) li.classList.add("focused");
+      return li;
+    }),
+  );
+});
+
 let hudTimer;
 listen("hud", ({ payload: { message, ms } }) => {
   hudEl.textContent = message;

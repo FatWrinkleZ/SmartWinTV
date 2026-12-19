@@ -536,7 +536,7 @@ function openAppOptions(app, focusId) {
       "disableGuideHome",
       "Home shortcuts",
       "Xbox button and Back + Start go to the app, not home",
-      "Xbox button / hold Back + Start return home (turn off for e.g. RetroArch)",
+      "Xbox button opens the home menu, hold Back + Start goes home (turn off for e.g. RetroArch)",
     ),
   ];
   const moves = state.config.categories
@@ -793,6 +793,8 @@ async function start() {
   }
 
   state.session = await call("get_session");
+  // The controller's Guide button, seen by Rust: opens the side menu, like Start.
+  onEvent("guide", () => onAction("menu"));
   onEvent("session", (session) => {
     state.session = session;
     renderSession();

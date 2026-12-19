@@ -5,7 +5,8 @@
 //! focus. Mouse mode switches on by itself when the foreground window is not
 //! the launcher and not fullscreen (fullscreen games keep native controller
 //! input). Tap Back+Start to flip that choice for the current window; hold
-//! Back+Start (or press Guide) to jump back to the launcher. Apps can opt out of
+//! Back+Start to jump back to the launcher, or press Guide for a small menu
+//! (go home / close the app / back to it). Apps can opt out of
 //! the controller mouse and of the home shortcuts (see `config::Exceptions`);
 //! the exceptions apply to every window in front while that launched app is open.
 
@@ -104,8 +105,26 @@ fn button_bits(pad: &Gamepad) -> u32 {
     bits
 }
 
+/// What a row of the Guide menu does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GuideItem {
+    Home,
+    Close,
+    Resume,
+}
+
+/// The Guide menu shown on the overlay over another app.
+struct GuideMenu {
+    items: Vec<(GuideItem, String)>,
+    idx: usize,
+}
+
 struct Desktop {
     app: AppHandle,
+    /// Buttons ignored until released, so the press that closed the Guide menu
+    /// doesn't also click in the app underneath.
+    swallow: u32,
+    guide_menu: Option<GuideMenu>,
     overlay: Option<isize>,
     prev: u32,
     combo_start: Option<Instant>,
@@ -133,6 +152,8 @@ impl Desktop {
         let now = Instant::now();
         Self {
             app,
+            swallow: 0,
+            guide_menu: None,
             overlay,
             prev: 0,
             combo_start: None,
@@ -154,7 +175,9 @@ impl Desktop {
     }
 
     fn tick(&mut self, pad: &Gamepad, now: Instant, dt: f32) {
-        let cur = button_bits(pad);
+        let raw = button_bits(pad);
+        self.swallow &= raw;
+        let cur = raw & !self.swallow;
         let pressed = cur & !self.prev;
         let released = !cur & self.prev;
 
@@ -170,6 +193,14 @@ impl Desktop {
         }
 
         self.handle_combos(cur, pressed, now);
+
+        if self.guide_menu.is_some() {
+            // The menu takes the controller; nothing reaches the app underneath.
+            self.release_all();
+            self.guide_menu_tick(cur, pressed, now);
+            self.finish_tick(cur, now);
+            return;
+        }
 
         let want = ENABLED.load(Ordering::Relaxed)
             && !self.fg.ours
@@ -191,6 +222,10 @@ impl Desktop {
             self.release_all();
         }
 
+        self.finish_tick(cur, now);
+    }
+
+    fn finish_tick(&mut self, cur: u32, now: Instant) {
         if cur & COMBO == 0 {
             self.combo_seen = false;
             self.combo_fired = false;
@@ -223,8 +258,15 @@ impl Desktop {
     fn handle_combos(&mut self, cur: u32, pressed: u32, now: Instant) {
         // Apps can opt out of the home shortcuts (e.g. ES-DE / RetroArch).
         let home_allowed = !self.fg.ours && !self.exc().no_guide_home;
-        if pressed & b(xinput::GUIDE) != 0 && home_allowed {
-            self.go_home();
+        if pressed & b(xinput::GUIDE) != 0 {
+            if self.fg.ours {
+                // In the launcher, Guide opens its side menu (like Start).
+                let _ = self.app.emit_to("main", "guide", ());
+            } else if self.guide_menu.is_some() {
+                self.close_guide_menu(cur);
+            } else if home_allowed {
+                self.open_guide_menu();
+            }
         }
 
         // Back + Start: hold to go home, tap to flip the controller mouse.
@@ -260,6 +302,84 @@ impl Desktop {
         self.manual = !self.manual;
         let on = self.auto_on() != self.manual;
         self.toast(if on { "Controller mouse on" } else { "Controller mouse off" }, now);
+    }
+
+    // ------------------------------------------------------------ Guide menu
+
+    fn open_guide_menu(&mut self) {
+        self.release_all();
+        self.set_osk(false);
+        let session = session::current().filter(|s| s.running);
+        let close_label = match &session {
+            Some(s) => format!("Close {}", s.name),
+            None => "Close this window".to_string(),
+        };
+        let resume_label = match &session {
+            Some(s) => format!("Back to {}", s.name),
+            None => "Back to the app".to_string(),
+        };
+        let items = vec![
+            (GuideItem::Home, "Go home".to_string()),
+            (GuideItem::Close, close_label),
+            (GuideItem::Resume, resume_label),
+        ];
+        self.guide_menu = Some(GuideMenu { items, idx: 0 });
+        self.repeat = [None; 8];
+        self.emit_guide_menu();
+    }
+
+    /// Hides the menu; buttons held right now are ignored until released.
+    fn close_guide_menu(&mut self, held: u32) {
+        self.guide_menu = None;
+        self.swallow |= held;
+        self.repeat = [None; 8];
+        let _ = self.app.emit_to("overlay", "guide-menu", serde_json::Value::Null);
+    }
+
+    fn emit_guide_menu(&self) {
+        let Some(menu) = &self.guide_menu else { return };
+        let labels: Vec<&str> = menu.items.iter().map(|(_, l)| l.as_str()).collect();
+        let _ = self.app.emit_to("overlay", "guide-menu", serde_json::json!({ "items": labels, "idx": menu.idx }));
+    }
+
+    fn guide_menu_tick(&mut self, cur: u32, pressed: u32, now: Instant) {
+        let n = self.guide_menu.as_ref().map_or(0, |m| m.items.len());
+        let mut moved = false;
+        if self.repeat_fire(R_UP, cur & (UP | LS_UP) != 0, now) {
+            if let Some(m) = &mut self.guide_menu {
+                m.idx = (m.idx + n - 1) % n;
+            }
+            moved = true;
+        }
+        if self.repeat_fire(R_DOWN, cur & (DOWN | LS_DOWN) != 0, now) {
+            if let Some(m) = &mut self.guide_menu {
+                m.idx = (m.idx + 1) % n;
+            }
+            moved = true;
+        }
+        if moved {
+            self.emit_guide_menu();
+        }
+
+        if pressed & b(xinput::B) != 0 {
+            return self.close_guide_menu(cur);
+        }
+        if pressed & b(xinput::A) == 0 {
+            return;
+        }
+        let Some(item) = self.guide_menu.as_ref().map(|m| m.items[m.idx].0) else { return };
+        self.close_guide_menu(cur);
+        match item {
+            GuideItem::Home => self.go_home(),
+            GuideItem::Close => {
+                let closed = session::current().is_some_and(|s| s.running) && session::close();
+                if !closed {
+                    win::close_window(self.fg.hwnd);
+                }
+                self.toast("Closing…", now);
+            }
+            GuideItem::Resume => {}
+        }
     }
 
     fn go_home(&mut self) {
@@ -441,7 +561,7 @@ impl Desktop {
     }
 
     fn update_overlay(&mut self, now: Instant) {
-        let needed = self.osk || self.toast_until.is_some_and(|t| now < t);
+        let needed = self.osk || self.guide_menu.is_some() || self.toast_until.is_some_and(|t| now < t);
         if needed == self.overlay_shown {
             return;
         }

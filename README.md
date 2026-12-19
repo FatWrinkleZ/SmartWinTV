@@ -64,7 +64,7 @@ Press **Y / Start** (or **S** on a keyboard) to open the system menu:
 - **Sleep, Restart, Shut down** without leaving the couch
 - **Controls**, a full button reference inside the launcher
 
-Hold **Back + Start** or press the **Xbox button** in any app to get back home.
+Press the **Xbox button** in any app for a quick menu: **Go home**, **Close** the app, or go back to it. Holding **Back + Start** goes straight home.
 
 </td>
 </tr>
@@ -92,7 +92,7 @@ The first `npm run app` compiles the Rust side, which takes a few minutes. Later
 | Launch/select | Enter, Space             | A              |
 | Back / close  | Esc, Backspace           | B              |
 | App options   | X or C                   | X              |
-| System menu   | S                        | Y or Start     |
+| System menu   | S                        | Y, Start or Guide (Xbox button) |
 | Category row  | Up to focus the pills, Left / Right to pick, Down to return | same on D-pad |
 | Jump category (a page, in menus) | Q / E, PageUp / PageDown | LB / RB |
 | Fullscreen    | F11                      |                |
@@ -117,7 +117,8 @@ When the app in front is **not** the launcher and **not** fullscreen, the contro
 | Anywhere outside the launcher | |
 |---|---|
 | Tap `Back` + `Start` | Turn the controller mouse on/off for the current window (e.g. on for a fullscreen video, off for a windowed game) |
-| Hold `Back` + `Start`, or `Guide` | Go back to the launcher, unless the app opted out (see below) |
+| `Guide` (Xbox button) | Open the Guide menu over the app: Go home / Close the app / Back to it (D-pad + `A`, `B` or `Guide` to dismiss), unless the app opted out (see below) |
+| Hold `Back` + `Start` | Go straight back to the launcher, unless the app opted out |
 
 **Per-app exceptions:** press `X` on an app's tile in the launcher to switch these off for that app:
 

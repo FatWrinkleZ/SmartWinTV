@@ -11,6 +11,16 @@
     <!-- Transparent, click-through, never-focused window drawn over other apps. -->
     <div id="hud" class="hud"></div>
 
+    <!-- Guide button menu over another app; Rust moves the selection. -->
+    <section id="guide" class="guide" aria-label="Guide menu">
+      <h2 class="guide-title">SmartWinTV</h2>
+      <ul id="guide-items" class="guide-items"></ul>
+      <footer class="guide-hints">
+        <span><kbd class="btn-a">A</kbd> OK</span>
+        <span><kbd class="btn-b">B</kbd> Back</span>
+      </footer>
+    </section>
+
     <section id="osk" class="osk" aria-label="On-screen keyboard">
       <div id="osk-keys" class="osk-keys"></div>
       <footer class="osk-hints">

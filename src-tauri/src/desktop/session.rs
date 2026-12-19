@@ -88,6 +88,11 @@ pub fn refresh_exceptions(config: &Config) {
     }
 }
 
+/// Asks the tracked app's window to close. Returns false if there is no window yet.
+pub fn close() -> bool {
+    tracked_window().map(win::close_window).is_some()
+}
+
 /// Brings the tracked app back to the front. Returns false if there is no window yet.
 pub fn focus() -> bool {
     tracked_window().map(win::bring_to_front).is_some()
