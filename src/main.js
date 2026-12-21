@@ -532,6 +532,13 @@ function openAppOptions(app, focusId) {
       "Acts as a mouse in its windows (turn off for apps with controller support)",
     ),
     toggle(
+      "dpad",
+      "disableDpadArrows",
+      "D-pad as arrow keys",
+      "The D-pad goes to the app untouched (no duplicate presses in apps with controller support)",
+      "The D-pad presses arrow keys in mouse mode (turn off if presses arrive twice)",
+    ),
+    toggle(
       "guide",
       "disableGuideHome",
       "Home shortcuts",

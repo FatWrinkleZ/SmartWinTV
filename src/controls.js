@@ -38,7 +38,7 @@ export const CONTROLS = [
       ["Y", "Middle click"],
       ["X", "Esc"],
       ["L3", "Open the on-screen keyboard"],
-      ["D-pad", "Arrow keys"],
+      ["D-pad", "Arrow keys (unless switched off for the app with X)"],
       ["LB / RB", "Previous / next tab"],
       ["Back", "Browser back"],
       ["Start", "Windows Start menu"],

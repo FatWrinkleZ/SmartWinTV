@@ -465,9 +465,12 @@ impl Desktop {
             sim::tap(VK_LWIN);
         }
 
-        for (slot, mask, vk) in [(R_UP, UP, VK_UP), (R_DOWN, DOWN, VK_DOWN), (R_LEFT, LEFT, VK_LEFT), (R_RIGHT, RIGHT, VK_RIGHT)] {
-            if self.repeat_fire(slot, cur & mask != 0, now) {
-                sim::tap(vk);
+        // Apps with their own D-pad handling would get each press twice.
+        if !self.exc().no_dpad_arrows {
+            for (slot, mask, vk) in [(R_UP, UP, VK_UP), (R_DOWN, DOWN, VK_DOWN), (R_LEFT, LEFT, VK_LEFT), (R_RIGHT, RIGHT, VK_RIGHT)] {
+                if self.repeat_fire(slot, cur & mask != 0, now) {
+                    sim::tap(vk);
+                }
             }
         }
     }

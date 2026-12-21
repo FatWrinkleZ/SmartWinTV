@@ -28,6 +28,9 @@ pub struct AppEntry {
     /// Keep the controller mouse on in this app's windows, fullscreen ones too,
     /// without having to tap Back + Start (e.g. for a fullscreen browser or player).
     pub cursor_always_active: bool,
+    /// Don't turn the D-pad into arrow keys in mouse mode, for apps that read
+    /// the controller's D-pad themselves (otherwise every press arrives twice).
+    pub disable_dpad_arrows: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -35,6 +38,7 @@ pub struct Exceptions {
     pub no_controller_mouse: bool,
     pub no_guide_home: bool,
     pub always_mouse: bool,
+    pub no_dpad_arrows: bool,
 }
 
 impl AppEntry {
@@ -43,6 +47,7 @@ impl AppEntry {
             no_controller_mouse: self.disable_controller_mouse,
             no_guide_home: self.disable_guide_home,
             always_mouse: self.cursor_always_active,
+            no_dpad_arrows: self.disable_dpad_arrows,
         }
     }
 }

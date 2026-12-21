@@ -124,9 +124,10 @@ When the app in front is **not** the launcher and **not** fullscreen, the contro
 
 - **Controller mouse:** never act as a mouse/keyboard while the app is open (for ES-DE, RetroArch, Steam Big Picture, ...)
 - **Home shortcuts:** let the app use the Guide button and Back + Start itself
+- **D-pad as arrow keys:** stop the D-pad from pressing arrow keys, for apps that already read the controller's D-pad (otherwise each press arrives twice, e.g. in the Angel Studios app)
 - **Cursor always active** (switch *on*): keep the controller mouse on in the app's windows, fullscreen ones too, so you never have to tap Back + Start for it (for a fullscreen browser, YouTube or a media player). A tap of Back + Start still turns it off for the current window
 
-They're saved in config.json as `disableControllerMouse` / `disableGuideHome` / `cursorAlwaysActive`, and apply to every window in front while that launched app is open, so emulators started by ES-DE are covered too.
+They're saved in config.json as `disableControllerMouse` / `disableGuideHome` / `cursorAlwaysActive` / `disableDpadArrows`, and apply to every window in front while that launched app is open, so emulators started by ES-DE are covered too.
 
 | Mouse mode | |
 |---|---|
@@ -137,7 +138,7 @@ They're saved in config.json as `disableControllerMouse` / `disableGuideHome` / 
 | `Y` | Middle click |
 | `X` | Esc |
 | `L3` (click left stick) | Open on-screen keyboard |
-| D-pad | Arrow keys |
+| D-pad | Arrow keys (unless switched off for the app) |
 | `LB` / `RB` | Previous / next tab |
 | `Back` | Browser back (Alt+Left) |
 | `Start` | Windows Start menu |
