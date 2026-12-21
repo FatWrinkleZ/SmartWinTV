@@ -1,10 +1,13 @@
-# Builds, signs and drafts a GitHub release when a version tag is pushed:
+# Drafts a GitHub release whenever master gets a version that has none yet.
 #
-#   git tag v0.1.4 && git push origin v0.1.4
+# On every push to master (a merged PR included) this reads `version` from
+# src-tauri/Cargo.toml. If there is no release for v<version> yet, draft or
+# published, it builds and signs the installer and creates a draft release
+# v<version> with the setup exe, its .sig and latest.json attached. Write the
+# notes and press Publish: that creates the tag, and installed launchers see the
+# update from then on. Merges that don't bump the version build nothing.
 #
-# The tag must match `version` in src-tauri/Cargo.toml. The release is created
-# as a draft with the setup exe, its .sig and latest.json attached: write the
-# notes and press Publish. Installed launchers only see it once it's published.
+# Run it by hand from the Actions tab ("Run workflow") to retry a failed build.
 #
 # Needs two repository secrets (Settings → Secrets and variables → Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           contents of the key file from `tauri signer generate`
@@ -13,25 +16,51 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+# Two quick merges must not draft the same version twice.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  release:
-    runs-on: windows-latest
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.exists.outputs.build }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check the tag matches Cargo.toml
-        shell: bash
+      - name: Read the version from Cargo.toml
+        id: version
+        run: echo "version=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+
+      # Drafts have no git tag until they're published, so ask for releases, not tags.
+      - name: Look for a release of this version
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
         run: |
-          version=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME doesn't match version $version in src-tauri/Cargo.toml"
-            exit 1
+          if gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' | grep -qx "$TAG"; then
+            echo "$TAG already has a release: nothing to build"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "No release for $TAG yet: building one"
+            echo "build=true" >> "$GITHUB_OUTPUT"
           fi
+
+  release:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
@@ -52,7 +81,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: SmartWinTV ${{ github.ref_name }}
+          tagName: v${{ needs.check.outputs.version }}
+          releaseName: SmartWinTV v${{ needs.check.outputs.version }}
+          releaseCommitish: ${{ github.sha }}
           releaseDraft: true
           includeUpdaterJson: true
