@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Give the network a moment after boot before the first check.
@@ -27,13 +27,14 @@ pub struct UpdateInfo {
     notes: Option<String>,
 }
 
-#[derive(Default)]
-struct Pending(Mutex<Option<Update>>);
+/// The newest release found, if newer than this one. A static rather than
+/// Tauri-managed state: the page can call `get_update` while the windows are
+/// still being created, before `setup` (and so `init`) has run.
+static PENDING: Mutex<Option<Update>> = Mutex::new(None);
 
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 
 pub fn init(app: &AppHandle) {
-    app.manage(Pending::default());
     let app = app.clone();
     thread::Builder::new()
         .name("updater".into())
@@ -55,8 +56,7 @@ async fn check(app: &AppHandle, announce: bool) -> Result<Option<UpdateInfo>, St
     let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
     let Some(update) = update else { return Ok(None) };
     let found = info(&update);
-    let pending = app.state::<Pending>();
-    let mut slot = pending.0.lock().unwrap();
+    let mut slot = PENDING.lock().unwrap();
     // Announce each new version once, not on every check.
     let new = slot.as_ref().is_none_or(|u| u.version != update.version);
     if announce && new {
@@ -78,8 +78,8 @@ fn info(update: &Update) -> UpdateInfo {
 
 /// The update found so far, if any (for a page that loaded after the event).
 #[tauri::command]
-pub fn get_update(app: AppHandle) -> Option<UpdateInfo> {
-    app.state::<Pending>().0.lock().unwrap().as_ref().map(info)
+pub fn get_update() -> Option<UpdateInfo> {
+    PENDING.lock().unwrap().as_ref().map(info)
 }
 
 /// Downloads and installs the pending update. Sends "update-progress" events
@@ -87,7 +87,7 @@ pub fn get_update(app: AppHandle) -> Option<UpdateInfo> {
 /// installer starts, so this only returns on failure.
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
-    let update = app.state::<Pending>().0.lock().unwrap().clone().ok_or("There is no update to install")?;
+    let update = PENDING.lock().unwrap().clone().ok_or("There is no update to install")?;
     if INSTALLING.swap(true, Ordering::SeqCst) {
         return Err("The update is already downloading".into());
     }
