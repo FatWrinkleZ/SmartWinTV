@@ -175,9 +175,9 @@ The launcher checks GitHub for a newer release 30 seconds after it starts, then 
 To publish a release:
 
 1. One time only: run `npx tauri signer generate -w "$env:USERPROFILE\.tauri\smartwintv.key"` in PowerShell, then paste the public key it prints into `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. Add the private key file's contents and its password as the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (Settings → Secrets and variables → Actions). Keep the key and password safe: without them, installed copies can't update anymore.
-2. Bump `version` in `src-tauri/Cargo.toml` (the only place the version is set), commit and push.
-3. Tag that commit and push the tag: `git tag v0.1.4` then `git push origin v0.1.4`. The **Release** workflow builds and signs the installer and creates a draft release with the setup exe, its `.sig` and `latest.json`.
-4. Write the release notes on the draft and press **Publish**. Launchers see the update from then on.
+2. Bump `version` in `src-tauri/Cargo.toml` (the only place the version is set) in your PR.
+3. Merge it into master. The **Release** workflow sees a version with no release yet, builds and signs the installer, and creates a draft release `v<version>` with the setup exe, its `.sig` and `latest.json` (about 10 minutes; watch it in the **Actions** tab). Merges that don't change the version build nothing.
+4. Write the release notes on the draft and press **Publish**, which also creates the tag. Launchers see the update from then on.
 
 To release without GitHub Actions, build locally with the key in `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), run `npm run bundle` then `npm run latest-json -- "What changed"`, and upload the three files from `src-tauri/target/release/bundle/nsis/` to a release tagged `v<version>`.
 
