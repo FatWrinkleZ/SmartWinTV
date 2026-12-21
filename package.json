@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "app": "tauri dev",
-    "bundle": "tauri build"
+    "bundle": "tauri build",
+    "latest-json": "node scripts/latest-json.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0"

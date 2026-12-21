@@ -3,6 +3,7 @@
 // so you can iterate on HTML/CSS without rebuilding the Rust side.
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getVersion } from "@tauri-apps/api/app";
 
 export const isTauri = "__TAURI_INTERNALS__" in window;
 
@@ -44,6 +45,9 @@ const mock = {
   power_action: ({ action }) => console.info("[mock] power", action),
   set_controller_mouse: ({ enabled }) => console.info("[mock] controller mouse", enabled),
   set_mouse_speed: ({ level }) => console.info("[mock] mouse speed", level),
+  get_update: () => null,
+  check_update: () => new Promise((done) => setTimeout(() => done(null), 800)),
+  install_update: () => { throw "Updates only work inside the Tauri app"; },
   get_volume: () => Number(localStorage.getItem("mock-volume") ?? 40),
   set_volume: ({ percent }) => localStorage.setItem("mock-volume", percent),
   list_com_ports: () => [
@@ -60,6 +64,11 @@ const mock = {
 export async function call(cmd, args = {}) {
   if (isTauri) return invoke(cmd, args);
   return mock[cmd](args);
+}
+
+/** This launcher's version, from Cargo.toml. */
+export async function appVersion() {
+  return isTauri ? getVersion() : "dev";
 }
 
 /** Subscribes to an event sent from Rust (no-op in browser mode). */

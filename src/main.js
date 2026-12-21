@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { call, expandVars, fileSrc, isTauri, loadPathVars, onEvent } from "./api.js";
+import { appVersion, call, expandVars, fileSrc, isTauri, loadPathVars, onEvent } from "./api.js";
 import { initInput } from "./input.js";
 import { renderControls } from "./controls.js";
 
@@ -28,6 +28,9 @@ const state = {
   overlay: null,  // { title, items, idx, onBack }
   session: null,  // { name, path, running } while a launched app is still open
   volume: null,   // PC volume in percent; null until read, or when there are no speakers
+  update: null,   // { version, notes } when a newer release is on GitHub
+  checking: false, // "Check for updates" is waiting for GitHub
+  version: "",    // this launcher's version
   modal: null,    // { onClose, tv? } while the Controls or TV Setup pop-up is open
   lastLaunch: 0,
 };
@@ -413,6 +416,36 @@ function confirm(title, onYes, danger = true) {
   ], { onBack: back, idx: 1 });
 }
 
+async function checkForUpdates() {
+  if (state.checking) return;
+  state.checking = true;
+  // Keeps the focus where it is, in case the menu was scrolled meanwhile.
+  const redraw = () => {
+    const o = state.overlay;
+    if (o?.title === "Menu") openSystemMenu(o.items[o.idx]?.id ?? "update");
+  };
+  redraw();
+  try {
+    const update = await call("check_update");
+    if (update) {
+      state.update = update;
+      toast(`SmartWinTV ${update.version} is available`);
+    } else {
+      toast(`You're up to date (${state.version})`);
+    }
+  } catch (e) {
+    toast(String(e), true);
+  } finally {
+    state.checking = false;
+    redraw();
+  }
+}
+
+function installUpdate() {
+  toast("Downloading update…");
+  call("install_update").catch((e) => toast(`Update failed: ${e}`, true));
+}
+
 // PC volume slider: each segment is 10%.
 const VOLUME_STEP = 10;
 const volumeLabel = (v) => (v === 0 ? "PC volume: Muted" : `PC volume: ${v}%`);
@@ -461,7 +494,23 @@ function openSystemMenu(focusId) {
       ]
     : [];
 
+  // First row: "Check for updates", which becomes "Update to …" once one is found.
+  const update = state.update
+    ? {
+        id: "update",
+        label: `Update to ${state.update.version}`,
+        hint: `Installed: ${state.version}. Downloads and installs it, then the launcher restarts`,
+        action: () => confirm(`Install SmartWinTV ${state.update.version}? The launcher will restart.`, installUpdate, false),
+      }
+    : {
+        id: "update",
+        label: state.checking ? "Checking for updates…" : "Check for updates",
+        hint: `Installed: ${state.version}`,
+        action: checkForUpdates,
+      };
+
   const items = [
+    update,
     ...sessionItems,
     { id: "scan", label: "Scan for installed apps", hint: "Start Menu shortcuts", action: openScan },
     //{ id: "import", label: "Import from TvLauncher", hint: "Copies apps from the Python launcher", action: importOld },
@@ -954,6 +1003,7 @@ async function start() {
   try {
     state.config = await call("get_config");
     await loadPathVars();
+    state.version = await appVersion();
   } catch (err) {
     toast(`Could not load config: ${err}`, true);
     return;
@@ -971,6 +1021,16 @@ async function start() {
     renderSession();
     if (state.overlay?.title === "Menu") openSystemMenu(state.overlay.items[state.overlay.idx]?.id);
   });
+
+  // A newer release on GitHub (checked by Rust at startup and twice a day).
+  const announce = (update) => {
+    state.update = update;
+    toast(`SmartWinTV ${update.version} is available: install it from the menu`);
+    if (state.overlay?.title === "Menu") openSystemMenu(state.overlay.items[state.overlay.idx]?.id);
+  };
+  onEvent("update", announce);
+  onEvent("update-progress", (percent) => toast(`Downloading update… ${percent}%`));
+  call("get_update").then((u) => u && !state.update && announce(u));
 
   renderAll();
   setInterval(renderClock, 15_000);
