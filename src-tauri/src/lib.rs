@@ -6,16 +6,19 @@ mod launcher;
 mod paths;
 mod scanner;
 mod tv;
+mod updater;
 mod volume;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             config::migrate_legacy_dir(app.handle());
             files::ensure_media_dirs(app.handle());
             tv::init(app.handle());
+            updater::init(app.handle());
             let (enabled, speed) = config::read_config(app.handle())
                 .map(|c| (c.settings.controller_mouse, c.settings.mouse_speed))
                 .unwrap_or((true, 5));
@@ -36,6 +39,9 @@ pub fn run() {
             tv::set_tv_port,
             volume::get_volume,
             volume::set_volume,
+            updater::get_update,
+            updater::check_update,
+            updater::install_update,
             desktop::set_controller_mouse,
             desktop::set_mouse_speed,
             desktop::osk_type,
