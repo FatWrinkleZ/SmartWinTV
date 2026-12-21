@@ -168,6 +168,19 @@ Notes: if you also run JoyXOff/JoyToKey, close them to avoid double input. Typin
 
 PC graphics cards don't support HDMI-CEC, so the launcher turns the TV on and off with an ESP32 infrared transmitter instead: **[esp32-ir-tv-power-controller](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller)**. Plug it into the PC by USB, then pick its COM port in **Menu → TV Setup**. That's all the setup there is.
 
+## Updates
+
+The launcher checks GitHub for a newer release 30 seconds after it starts, then every 12 hours; **Check for updates** at the top of the menu checks right away. When there is one, a toast says so and that first item becomes **Update to x.y.z**. Choosing it downloads the installer, checks its signature, and restarts the launcher on the new version.
+
+To publish a release:
+
+1. One time only: run `npx tauri signer generate -w "$env:USERPROFILE\.tauri\smartwintv.key"` in PowerShell, then paste the public key it prints into `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. Add the private key file's contents and its password as the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (Settings → Secrets and variables → Actions). Keep the key and password safe: without them, installed copies can't update anymore.
+2. Bump `version` in `src-tauri/Cargo.toml` (the only place the version is set), commit and push.
+3. Tag that commit and push the tag: `git tag v0.1.4` then `git push origin v0.1.4`. The **Release** workflow builds and signs the installer and creates a draft release with the setup exe, its `.sig` and `latest.json`.
+4. Write the release notes on the draft and press **Publish**. Launchers see the update from then on.
+
+To release without GitHub Actions, build locally with the key in `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), run `npm run bundle` then `npm run latest-json -- "What changed"`, and upload the three files from `src-tauri/target/release/bundle/nsis/` to a release tagged `v<version>`.
+
 ## Project layout
 
 ```
@@ -185,6 +198,7 @@ src-tauri/
   src/launcher.rs     launching apps, sleep (screen + TV off)/restart/shutdown
   src/tv.rs           TV on/off through the ESP32 IR transmitter (COM port), tv.log
   src/volume.rs       PC master volume (Core Audio)
+  src/updater.rs      update checks + install from GitHub Releases
   src/scanner.rs      Start Menu scan for installed apps
   src/files.rs        folder listing for the icon file browser
   src/desktop/        controller mouse + keyboard (XInput, SendInput, overlay window);
