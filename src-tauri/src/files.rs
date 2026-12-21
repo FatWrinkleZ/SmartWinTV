@@ -1,4 +1,5 @@
-//! Folder listing for the in-launcher file browser (used to pick cover images).
+//! Folder listing for the in-launcher file browser: picking cover images, and
+//! picking a program to add as an app.
 
 use serde::Serialize;
 use std::{fs, path::PathBuf};
@@ -31,6 +32,8 @@ pub fn media_dir(app: AppHandle, kind: String) -> Result<String, String> {
 }
 
 const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "ico", "svg"];
+/// What the launcher can start: programs, shortcuts and scripts.
+const APP_EXTS: &[&str] = &["exe", "lnk", "url", "bat", "cmd"];
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,7 +50,7 @@ pub struct Listing {
     pub path: String,
     /// Folder that Back goes to; None at the top level.
     pub parent: Option<String>,
-    /// Folders first, then images, each sorted by name.
+    /// Folders first, then matching files, each sorted by name.
     pub entries: Vec<Entry>,
 }
 
@@ -71,8 +74,11 @@ fn top_level() -> Vec<Entry> {
     entries
 }
 
+/// Lists `path` (the top level when empty): folders, plus the files of `kind`,
+/// "apps" or (by default) images.
 #[tauri::command]
-pub async fn list_dir(path: String) -> Result<Listing, String> {
+pub async fn list_dir(path: String, kind: Option<String>) -> Result<Listing, String> {
+    let exts = if kind.as_deref() == Some("apps") { APP_EXTS } else { IMAGE_EXTS };
     if path.is_empty() {
         return Ok(Listing { path, parent: None, entries: top_level() });
     }
@@ -80,7 +86,7 @@ pub async fn list_dir(path: String) -> Result<Listing, String> {
     let read = fs::read_dir(&dir).map_err(|e| format!("Can't open {path}: {e}"))?;
 
     let mut dirs = Vec::new();
-    let mut images = Vec::new();
+    let mut files = Vec::new();
     for entry in read.filter_map(Result::ok) {
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.starts_with('.') || name.starts_with('$') {
@@ -90,16 +96,16 @@ pub async fn list_dir(path: String) -> Result<Listing, String> {
         let is_dir = p.is_dir();
         if !is_dir {
             let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-            if !IMAGE_EXTS.contains(&ext.as_str()) {
+            if !exts.contains(&ext.as_str()) {
                 continue;
             }
         }
         let e = Entry { name, path: p.to_string_lossy().into_owned(), is_dir };
-        if is_dir { dirs.push(e) } else { images.push(e) }
+        if is_dir { dirs.push(e) } else { files.push(e) }
     }
     dirs.sort_by_key(|e| e.name.to_lowercase());
-    images.sort_by_key(|e| e.name.to_lowercase());
-    dirs.extend(images);
+    files.sort_by_key(|e| e.name.to_lowercase());
+    dirs.extend(files);
 
     // A drive root's parent is the top level.
     let parent = Some(dir.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());

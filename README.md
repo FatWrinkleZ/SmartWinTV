@@ -22,6 +22,7 @@ Your apps sit in one row of big cover tiles, grouped into categories (**All**, *
 
 - **D-pad** to move, **A** to launch, **LB / RB** to switch category
 - **Scan for installed apps** finds programs in your Start Menu, so there's no config file to write
+- **Add an app from a file** browses from your user folder for one program or shortcut (.exe, .lnk, .url, .bat, .cmd) the scan didn't find
 - **One app at a time:** the launcher keeps track of what you opened, shows an *OPEN* badge on it, and comes back to the front by itself when you close it
 
 ### Make it yours
