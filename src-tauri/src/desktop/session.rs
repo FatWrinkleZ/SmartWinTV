@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 const POLL: Duration = Duration::from_millis(250);
+const POLL_IDLE: Duration = Duration::from_secs(2);
 /// How long a launch may take to show a window before we give up tracking it.
 const WAIT_FOR_WINDOW: Duration = Duration::from_secs(45);
 /// After the tracked window closes, how long to wait for a follow-up window
@@ -150,7 +151,7 @@ pub fn watch(app: AppHandle) {
     thread::Builder::new()
         .name("session".into())
         .spawn(move || loop {
-            thread::sleep(POLL);
+            thread::sleep(if super::idle::display_off() { POLL_IDLE } else { POLL });
             match step() {
                 Some(Change::Updated) => notify(&app),
                 Some(Change::Ended { go_home }) => {

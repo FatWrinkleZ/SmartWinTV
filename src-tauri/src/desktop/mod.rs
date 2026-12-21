@@ -10,6 +10,7 @@
 //! the controller mouse and of the home shortcuts (see `config::Exceptions`);
 //! the exceptions apply to every window in front while that launched app is open.
 
+mod idle;
 pub mod session;
 mod sim;
 mod win;
@@ -29,8 +30,12 @@ static ENABLED: AtomicBool = AtomicBool::new(true);
 static SPEED_LEVEL: AtomicU8 = AtomicU8::new(DEFAULT_SPEED_LEVEL);
 
 const TICK: Duration = Duration::from_millis(8);
+/// Polling while the display is off: few CPU wake-ups, still an instant-feeling wake.
+const IDLE_TICK: Duration = Duration::from_millis(100);
 const FOREGROUND_EVERY: Duration = Duration::from_millis(150);
 const RESCAN_EVERY: Duration = Duration::from_secs(1);
+/// Searching empty XInput slots is slow, so do it rarely while the display is off.
+const RESCAN_IDLE: Duration = Duration::from_secs(5);
 const HOME_HOLD: Duration = Duration::from_millis(800);
 const REPEAT_DELAY: Duration = Duration::from_millis(400);
 const REPEAT_RATE: Duration = Duration::from_millis(70);
@@ -82,6 +87,13 @@ fn stick(x: i16, y: i16, deadzone: f32) -> (f32, f32) {
     }
     let scaled = ((mag.min(1.0) - deadzone) / (1.0 - deadzone)).powf(2.2);
     (fx / mag * scaled, fy / mag * scaled)
+}
+
+/// Any button, trigger or stick is in use (ignoring stick drift and resting triggers).
+fn engaged(pad: &Gamepad) -> bool {
+    button_bits(pad) != 0
+        || stick(pad.lx, pad.ly, LEFT_DEADZONE) != (0.0, 0.0)
+        || stick(pad.rx, pad.ry, RIGHT_DEADZONE) != (0.0, 0.0)
 }
 
 fn button_bits(pad: &Gamepad) -> u32 {
@@ -604,6 +616,7 @@ fn cursor_speed() -> f32 {
 pub fn start(app: AppHandle, enabled: bool, speed: u8) {
     ENABLED.store(enabled, Ordering::Relaxed);
     set_mouse_speed(speed);
+    idle::watch(app.clone());
     session::watch(app.clone());
 
     let overlay = app.get_webview_window("overlay").and_then(|w| {
@@ -622,18 +635,22 @@ pub fn start(app: AppHandle, enabled: bool, speed: u8) {
                 return;
             };
             let mut desktop = Desktop::new(app, overlay);
+            let mut idle = idle::Idle::default();
             let mut last = Instant::now();
             let mut last_rescan = last - RESCAN_EVERY;
             loop {
-                thread::sleep(TICK);
+                let off = idle::display_off();
+                thread::sleep(if off { IDLE_TICK } else { TICK });
                 let now = Instant::now();
                 let dt = (now - last).as_secs_f32().min(0.05);
                 last = now;
-                let rescan = now - last_rescan >= RESCAN_EVERY;
+                let rescan = now - last_rescan >= if off { RESCAN_IDLE } else { RESCAN_EVERY };
                 if rescan {
                     last_rescan = now;
                 }
                 let pad = xinput.poll(rescan).unwrap_or_default();
+                // The press that wakes the display is not passed on.
+                let pad = if idle.on_pad(engaged(&pad), now) { pad } else { Gamepad::default() };
                 desktop.tick(&pad, now, dt);
             }
         })

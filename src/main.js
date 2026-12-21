@@ -807,10 +807,12 @@ async function start() {
   hideIdleCursor();
   el.modalOk.addEventListener("click", closeModal);
 
-  initInput(onAction, {
+  const input = initInput(onAction, {
     onPadChange: (connected, pad) =>
       toast(`${connected ? "Controller connected" : "Controller disconnected"}: ${pad.id.split("(")[0].trim()}`),
   });
+  // Sent by Rust when Windows turns the display off or on: no per-frame work while it's off.
+  onEvent("display", ({ on }) => (on ? input.resume() : input.pause()));
 }
 
 start();

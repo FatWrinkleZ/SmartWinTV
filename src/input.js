@@ -36,8 +36,10 @@ export function initInput(onAction, { onPadChange } = {}) {
   window.addEventListener("gamepaddisconnected", (e) => onPadChange?.(false, e.gamepad));
 
   const held = new Map(); // action -> next repeat timestamp
+  let paused = false;
+  let frame = 0;
 
-  function poll(now) {
+  function pressedActions() {
     const active = new Set();
     for (const pad of navigator.getGamepads?.() ?? []) {
       if (!pad) continue;
@@ -47,6 +49,11 @@ export function initInput(onAction, { onPadChange } = {}) {
       // Sticks are deliberately not mapped: the Rust side turns the left
       // stick into a mouse cursor, and menus move with the D-pad only.
     }
+    return active;
+  }
+
+  function poll(now) {
+    const active = pressedActions();
 
     for (const action of active) {
       const next = held.get(action);
@@ -60,7 +67,23 @@ export function initInput(onAction, { onPadChange } = {}) {
     }
     for (const action of held.keys()) if (!active.has(action)) held.delete(action);
 
-    requestAnimationFrame(poll);
+    frame = paused ? 0 : requestAnimationFrame(poll);
   }
-  requestAnimationFrame(poll);
+  frame = requestAnimationFrame(poll);
+
+  return {
+    /** Stops the per-frame gamepad loop (e.g. while the display is off). */
+    pause() {
+      paused = true;
+      cancelAnimationFrame(frame);
+      frame = 0;
+    },
+    resume() {
+      if (!paused) return;
+      paused = false;
+      // Whatever is held now is the press that woke the screen: ignore it until released.
+      for (const action of pressedActions()) held.set(action, Infinity);
+      frame = requestAnimationFrame(poll);
+    },
+  };
 }
