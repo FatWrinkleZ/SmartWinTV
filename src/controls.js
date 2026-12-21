@@ -23,7 +23,7 @@ export const CONTROLS = [
     rows: [
       ["Back+Start", "Tap: controller mouse on / off for this window"],
       ["Back+Start", "Hold: return to the launcher"],
-      ["Guide (Xbox button)", "Menu: go home, close the app, or back to it"],
+      ["Guide (Xbox button)", "Menu: go home, close the app, or back to it (also turns the TV on)"],
     ],
     note: "The controller mouse turns on by itself in windowed apps and stays off in fullscreen games. Press X on an app's tile to turn the controller mouse or the home shortcuts off for that app.",
   },

@@ -18,7 +18,7 @@ const mock = {
     JSON.parse(localStorage.getItem(MOCK_KEY) || "null") ?? {
       apps: mockApps,
       categories: ["Games", "Media", "Programs", "Other"],
-      settings: { showClock: true, fullscreen: true, wallpaper: "", controllerMouse: true, mouseSpeed: 5 },
+      settings: { showClock: true, fullscreen: true, wallpaper: "", controllerMouse: true, mouseSpeed: 5, tvPort: "" },
     },
   save_config: ({ config }) => localStorage.setItem(MOCK_KEY, JSON.stringify(config)),
   import_tvlauncher_config: () => { throw "Import only works inside the Tauri app"; },
@@ -44,6 +44,11 @@ const mock = {
   power_action: ({ action }) => console.info("[mock] power", action),
   set_controller_mouse: ({ enabled }) => console.info("[mock] controller mouse", enabled),
   set_mouse_speed: ({ level }) => console.info("[mock] mouse speed", level),
+  list_com_ports: () => [
+    { name: "COM3", description: "Silicon Labs CP210x USB to UART Bridge" },
+    { name: "COM4", description: "Bluetooth" },
+  ],
+  set_tv_port: ({ port }) => (console.info("[mock] TV port", port), null),
   get_session: () => null,
   session_focus: () => {},
   session_close: () => {},

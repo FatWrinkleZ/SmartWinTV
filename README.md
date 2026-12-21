@@ -61,7 +61,8 @@ Press **Y / Start** (or **S** on a keyboard) to open the system menu:
 
 - **Controller mouse** on or off
 - **Cursor sensitivity** from 1 to 9 on a slider
-- **Sleep, Restart, Shut down** without leaving the couch
+- **TV Setup**: pick the COM port of an [ESP32 infrared transmitter](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller) plugged in by USB, and the launcher turns the TV on when the screen wakes or you press the Xbox button, and off when the screen turns off, so no HDMI-CEC adapter is needed
+- **Sleep** turns the screen and TV off but keeps the PC awake, so any controller button wakes everything; **Restart** and **Shut down** work as usual
 - **Controls**, a full button reference inside the launcher
 
 Press the **Xbox button** in any app for a quick menu: **Go home**, **Close** the app, or go back to it. Holding **Back + Start** goes straight home.
@@ -162,6 +163,10 @@ The Rust side lives in `src-tauri/src/desktop/`; the keyboard layout and look ar
 
 Notes: if you also run JoyXOff/JoyToKey, close them to avoid double input. Typing into apps that run as administrator won't work unless the launcher also runs as administrator (a Windows restriction).
 
+## TV power control
+
+PC graphics cards don't support HDMI-CEC, so the launcher turns the TV on and off with an ESP32 infrared transmitter instead: **[esp32-ir-tv-power-controller](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller)**. Plug it into the PC by USB, then pick its COM port in **Menu → TV Setup**. That's all the setup there is.
+
 ## Project layout
 
 ```
@@ -176,10 +181,12 @@ src-tauri/
   tauri.conf.json     window, security (CSP, asset protocol), bundling
   capabilities/       what the frontend may call
   src/config.rs       load/save config.json, import from the old TvLauncher
-  src/launcher.rs     launching apps, sleep/restart/shutdown
+  src/launcher.rs     launching apps, sleep (screen + TV off)/restart/shutdown
+  src/tv.rs           TV on/off through the ESP32 IR transmitter (COM port), tv.log
   src/scanner.rs      Start Menu scan for installed apps
   src/files.rs        folder listing for the icon file browser
-  src/desktop/        controller mouse + keyboard (XInput, SendInput, overlay window)
+  src/desktop/        controller mouse + keyboard (XInput, SendInput, overlay window);
+                      idle.rs: screen-off detection, low-power polling, wake on input
 ```
 
 Config is stored at `%APPDATA%\com.smartwintv.app\config.json`. Each app has `name`, `path` (exe, .lnk, .url, folder, or a URI such as `steam://rungameid/570`), `icon` (cover image path or https URL; tiles are 2:3 portrait like SteamGridDB's 600x900 grids, set by `--tile-ratio` in `src/styles.css`), `hero` (optional full-screen background shown sharp behind the home screen while the app is focused; without one, the icon is shown blurred), `category` and `args`.

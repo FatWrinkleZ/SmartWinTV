@@ -60,13 +60,17 @@ pub fn power_action(app: AppHandle, action: String) -> Result<(), String> {
         app.exit(0);
         return Ok(());
     }
+    if action == "sleep" {
+        // Fake sleep: screen and TV off, PC awake so any controller button wakes it.
+        crate::tv::off();
+        crate::desktop::fake_sleep();
+        return Ok(());
+    }
     #[cfg(windows)]
     {
         let (exe, args): (&str, &[&str]) = match action.as_str() {
             "shutdown" => ("shutdown", &["/s", "/t", "0"]),
             "restart" => ("shutdown", &["/r", "/t", "0"]),
-            // Note: this hibernates instead if hibernation is enabled on the PC.
-            "sleep" => ("rundll32.exe", &["powrprof.dll,SetSuspendState", "0,1,0"]),
             other => return Err(format!("Unknown power action: {other}")),
         };
         Command::new(exe)

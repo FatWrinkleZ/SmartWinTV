@@ -2,6 +2,8 @@
 
 pub fn start(_app: tauri::AppHandle, _enabled: bool, _speed: u8) {}
 
+pub fn fake_sleep() {}
+
 #[tauri::command]
 pub fn set_controller_mouse(_enabled: bool) {}
 

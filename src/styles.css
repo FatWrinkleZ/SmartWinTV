@@ -511,6 +511,29 @@ kbd.btn-b { background: #d8434f; }
 }
 
 /* ==========================================================================
+   TV Setup pop-up (reuses .modal)
+   ========================================================================== */
+.modal-card:has(.tv-setup) { width: min(34rem, 100%); }
+.modal-body.tv-setup {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1.2rem;
+}
+.tv-intro { margin: 0; font-size: 1.05rem; line-height: 1.45; color: var(--text-dim); }
+.tv-ports {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 45vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.tv-empty { padding: 0.85rem 1rem; color: var(--text-dim); }
+
+.tv-hints { display: flex; justify-content: center; gap: 1.4rem; font-size: 0.95rem; color: var(--text-dim); }
+
+/* ==========================================================================
    "App is open" indicator
    ========================================================================== */
 .now-running {

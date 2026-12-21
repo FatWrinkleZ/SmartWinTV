@@ -16,18 +16,22 @@ use super::sim;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
+use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{HANDLE, LPARAM, WPARAM};
 use windows::Win32::System::Power::{
     PowerSettingRegisterNotification, SetThreadExecutionState, DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS,
     ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, POWERBROADCAST_SETTING,
 };
 use windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
-use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, PBT_POWERSETTINGCHANGE};
+use windows::Win32::UI::WindowsAndMessaging::{
+    PostMessageW, DEVICE_NOTIFY_CALLBACK, HWND_BROADCAST, PBT_POWERSETTINGCHANGE, SC_MONITORPOWER, WM_SYSCOMMAND,
+};
 
 /// How often held input resets Windows' idle timers (they count in seconds).
 const RESET_EVERY: Duration = Duration::from_secs(1);
+const FAKE_SLEEP_DELAY: Duration = Duration::from_millis(1500);
 
 static DISPLAY_OFF: AtomicBool = AtomicBool::new(false);
 static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -81,11 +85,11 @@ fn set_display_off(off: bool) {
     if DISPLAY_OFF.swap(off, Ordering::Relaxed) == off {
         return; // Windows also reports the current state when we register.
     }
+    crate::tv::log(if off { "Display off" } else { "Display on" });
     if let Some(app) = APP.get() {
         let _ = app.emit_to("main", "display", serde_json::json!({ "on": !off }));
     }
-    // TV hook: turn the TV off here when `off`, and on again otherwise
-    // (Samsung network API, Wake-on-LAN or the ESP32 CEC bridge).
+    crate::tv::display_changed(!off);
 }
 
 /// Resets Windows' display and sleep idle timers, as real mouse or keyboard input would.
@@ -99,6 +103,21 @@ fn wake_display() {
     sim::move_by(1, 0);
     sim::move_by(-1, 0);
     reset_idle_timers();
+}
+
+/// "Sleep" from the menu: turns the display off but keeps the PC awake, so the
+/// controller can wake it (real sleep would need the controller to wake the
+/// PC, which XInput controllers usually can't). The display-off notification
+/// then turns the TV off too.
+pub fn fake_sleep() {
+    thread::spawn(|| {
+        // Give the button or key that picked Sleep time to be let go of,
+        // or it would wake the display right away.
+        thread::sleep(FAKE_SLEEP_DELAY);
+        unsafe {
+            let _ = PostMessageW(Some(HWND_BROADCAST), WM_SYSCOMMAND, WPARAM(SC_MONITORPOWER as usize), LPARAM(2));
+        }
+    });
 }
 
 /// Per-tick controller bookkeeping, owned by the controller thread.

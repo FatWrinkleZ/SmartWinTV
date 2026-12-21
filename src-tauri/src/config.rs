@@ -70,11 +70,21 @@ pub struct Settings {
     pub controller_mouse: bool,
     /// Controller cursor sensitivity, 1..=9 (5 = middle).
     pub mouse_speed: u8,
+    /// COM port of the ESP32 IR transmitter that turns the TV on and off
+    /// (see `tv`), e.g. "COM5"; empty = no TV control.
+    pub tv_port: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { show_clock: true, fullscreen: true, wallpaper: String::new(), controller_mouse: true, mouse_speed: 5 }
+        Self {
+            show_clock: true,
+            fullscreen: true,
+            wallpaper: String::new(),
+            controller_mouse: true,
+            mouse_speed: 5,
+            tv_port: String::new(),
+        }
     }
 }
 
@@ -132,7 +142,7 @@ pub(crate) fn read_config(app: &AppHandle) -> Result<Config, String> {
     }
 }
 
-fn write_config(app: &AppHandle, config: &Config) -> Result<(), String> {
+pub(crate) fn write_config(app: &AppHandle, config: &Config) -> Result<(), String> {
     let path = config_path(app)?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;

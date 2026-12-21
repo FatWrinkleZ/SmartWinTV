@@ -11,6 +11,7 @@
 //! the exceptions apply to every window in front while that launched app is open.
 
 mod idle;
+pub use idle::fake_sleep;
 pub mod session;
 mod sim;
 mod win;
@@ -271,6 +272,8 @@ impl Desktop {
         // Apps can opt out of the home shortcuts (e.g. ES-DE / RetroArch).
         let home_allowed = !self.fg.ours && !self.exc().no_guide_home;
         if pressed & b(xinput::GUIDE) != 0 {
+            // The Xbox button also turns the TV on, e.g. after the remote turned it off.
+            crate::tv::on();
             if self.fg.ours {
                 // In the launcher, Guide opens its side menu (like Start).
                 let _ = self.app.emit_to("main", "guide", ());

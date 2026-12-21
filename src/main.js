@@ -15,7 +15,7 @@ const el = {
   overlay: $("overlay"), overlayTitle: $("overlay-title"), overlayList: $("overlay-list"),
   overlaySubtitle: $("overlay-subtitle"), overlayPreview: $("overlay-preview"),
   overlayFooter: $("overlay-footer"),
-  modal: $("modal"), modalBody: $("modal-body"), modalOk: $("modal-ok"),
+  modal: $("modal"), modalTitle: $("modal-title"), modalBody: $("modal-body"), modalOk: $("modal-ok"),
   nowRunning: $("now-running"), nowRunningText: $("now-running-text"),
   toast: $("toast"),
 };
@@ -27,7 +27,7 @@ const state = {
   zone: "tiles",  // "tiles" | "tabs": which row has focus on the home screen
   overlay: null,  // { title, items, idx, onBack }
   session: null,  // { name, path, running } while a launched app is still open
-  modal: null,    // { onClose } while the Controls pop-up is open
+  modal: null,    // { onClose, tv? } while the Controls or TV Setup pop-up is open
   lastLaunch: 0,
 };
 
@@ -484,8 +484,21 @@ function openSystemMenu(focusId) {
         },
       },
     },
+    {
+      id: "tv",
+      label: "TV Setup",
+      hint: state.config.settings.tvPort
+        ? `IR transmitter on ${state.config.settings.tvPort} turns the TV on and off`
+        : "Turn the TV on and off with an ESP32 IR transmitter",
+      action: openTvSetup,
+    },
     { id: "controls", label: "Controls", hint: "Every button, in and out of the launcher", action: openControls },
-    { id: "sleep", label: "Sleep", action: () => confirm("Put the PC to sleep?", power("sleep"), false) },
+    {
+      id: "sleep",
+      label: "Sleep",
+      hint: "Screen and TV off; the PC stays on, so any button wakes it",
+      action: () => confirm("Turn off the screen and TV?", power("sleep"), false),
+    },
     { id: "restart", label: "Restart", danger: true, action: () => confirm("Restart the PC now?", power("restart")) },
     { id: "shutdown", label: "Shut down", danger: true, action: () => confirm("Shut down the PC now?", power("shutdown")) },
     { id: "quit", label: "Quit launcher", action: power("quit") },
@@ -740,6 +753,7 @@ async function toggleFullscreen() {
 
 function openControls() {
   closeOverlay();
+  el.modalTitle.textContent = "Controls";
   renderControls(el.modalBody);
   el.modalBody.scrollTop = 0;
   el.modal.classList.remove("hidden");
@@ -754,15 +768,128 @@ function closeModal() {
   const { onClose } = state.modal;
   state.modal = null;
   el.modal.classList.add("hidden");
+  el.modalBody.classList.remove("tv-setup");
+  el.modalOk.hidden = false;
   onClose?.();
 }
 
 function handleModal(action) {
+  if (state.modal.tv) return handleTvSetup(action);
   const step = el.modalBody.clientHeight * 0.4;
   switch (action) {
     case "up": return el.modalBody.scrollBy({ top: -step, behavior: "smooth" });
     case "down": return el.modalBody.scrollBy({ top: step, behavior: "smooth" });
     case "accept": case "back": case "menu": return closeModal();
+  }
+}
+
+// ---------------------------------------------------------------- TV setup pop-up
+
+// Picks the COM port of the ESP32 IR transmitter that turns the TV on and off.
+function openTvSetup() {
+  closeOverlay();
+  el.modalTitle.textContent = "TV Setup";
+  el.modalBody.classList.add("tv-setup");
+  el.modalOk.hidden = true;
+  el.modal.classList.remove("hidden");
+  state.modal = { tv: { ports: null, idx: 0, busy: false }, onClose: () => openSystemMenu("tv") };
+  refreshTvPorts();
+}
+
+// The rows: every COM port, then "None" to turn TV control off.
+function tvRows() {
+  const ports = state.modal.tv.ports ?? [];
+  return [...ports, { name: "", description: "No TV control" }];
+}
+
+async function refreshTvPorts() {
+  const tv = state.modal?.tv;
+  if (!tv) return;
+  tv.ports = null;
+  renderTvSetup();
+  const ports = await call("list_com_ports").catch(() => []);
+  if (state.modal?.tv !== tv) return; // closed meanwhile
+  tv.ports = ports;
+  const current = state.config.settings.tvPort || "";
+  tv.idx = Math.max(0, tvRows().findIndex((p) => p.name === current));
+  renderTvSetup();
+}
+
+function renderTvSetup() {
+  const tv = state.modal.tv;
+  const current = state.config.settings.tvPort || "";
+  const intro = document.createElement("p");
+  intro.className = "tv-intro";
+  intro.textContent =
+    "Turns your TV on and off with an infrared transmitter (an ESP32) plugged into this PC by USB, instead of HDMI-CEC. Pick its COM port.";
+
+  const list = document.createElement("ul");
+  list.className = "tv-ports";
+  if (!tv.ports) {
+    const li = document.createElement("li");
+    li.className = "tv-empty";
+    li.textContent = "Looking for COM ports…";
+    list.append(li);
+  } else {
+    if (!tv.ports.length) {
+      const li = document.createElement("li");
+      li.className = "tv-empty";
+      li.textContent = "No COM ports found. Plug in the ESP32 and press Y to look again.";
+      list.append(li);
+    }
+    tvRows().forEach((port, i) => {
+      const li = document.createElement("li");
+      li.className = "menu-item" + (i === tv.idx ? " focused" : "");
+      li.textContent = port.name || "None";
+      const hint = document.createElement("small");
+      hint.textContent = [port.description, port.name === current ? "In use" : ""].filter(Boolean).join(" · ");
+      li.append(hint);
+      li.addEventListener("click", () => {
+        tv.idx = i;
+        chooseTvPort();
+      });
+      list.append(li);
+    });
+  }
+
+  const hints = document.createElement("div");
+  hints.className = "tv-hints";
+  hints.innerHTML =
+    '<span><kbd class="btn-a">A</kbd>Use</span><span><kbd class="btn-y">Y</kbd>Look again</span>' +
+    '<span><kbd class="btn-b">B</kbd>Cancel</span>';
+
+  el.modalBody.replaceChildren(intro, list, hints);
+  list.children[tv.idx + (tv.ports && !tv.ports.length ? 1 : 0)]?.scrollIntoView({ block: "nearest" });
+}
+
+function handleTvSetup(action) {
+  const tv = state.modal.tv;
+  const n = tvRows().length;
+  switch (action) {
+    case "up": tv.idx = (tv.idx - 1 + n) % n; return renderTvSetup();
+    case "down": tv.idx = (tv.idx + 1) % n; return renderTvSetup();
+    case "accept": return chooseTvPort();
+    case "menu": return refreshTvPorts();
+    case "back": return closeModal();
+  }
+}
+
+async function chooseTvPort() {
+  const tv = state.modal?.tv;
+  if (!tv?.ports || tv.busy) return;
+  const port = tvRows()[tv.idx]?.name ?? "";
+  tv.busy = true;
+  if (port) toast(`Checking ${port}…`);
+  try {
+    const problem = await call("set_tv_port", { port });
+    state.config.settings.tvPort = port;
+    if (!port) toast("TV control turned off");
+    else if (problem) toast(`Saved ${port}, but the transmitter didn't answer: ${problem}`, true);
+    else toast(`TV transmitter found on ${port}`);
+    closeModal();
+  } catch (err) {
+    tv.busy = false;
+    toast(String(err), true);
   }
 }
 

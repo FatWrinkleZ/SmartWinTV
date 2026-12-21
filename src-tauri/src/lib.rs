@@ -5,6 +5,7 @@ mod files;
 mod launcher;
 mod paths;
 mod scanner;
+mod tv;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -13,6 +14,7 @@ pub fn run() {
         .setup(|app| {
             config::migrate_legacy_dir(app.handle());
             files::ensure_media_dirs(app.handle());
+            tv::init(app.handle());
             let (enabled, speed) = config::read_config(app.handle())
                 .map(|c| (c.settings.controller_mouse, c.settings.mouse_speed))
                 .unwrap_or((true, 5));
@@ -29,6 +31,8 @@ pub fn run() {
             launcher::launch_app,
             launcher::power_action,
             paths::get_path_vars,
+            tv::list_com_ports,
+            tv::set_tv_port,
             desktop::set_controller_mouse,
             desktop::set_mouse_speed,
             desktop::osk_type,
