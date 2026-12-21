@@ -1,6 +1,6 @@
 [package]
 name = "smartwintv"
-version = "0.1.0"
+version = "0.1.3"
 description = "A custom 10-foot TV launcher for Windows"
 license = "MIT"
 edition = "2021"
