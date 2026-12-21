@@ -153,6 +153,17 @@ kbd.btn-y { background: #d9a21b; color: #111; }
 }
 .guide-items li.focused { background: var(--text); color: #0b0c12; }
 
+.slider { display: flex; gap: 0.3rem; margin: 0.5rem 0 0.1rem; }
+.slider .seg {
+  flex: 1;
+  height: 0.55rem;
+  border-radius: 0.3rem;
+  background: currentColor;
+  opacity: 0.18;
+}
+.slider .seg.on { background: var(--accent); opacity: 1; }
+.guide-hints [hidden] { display: none; }
+
 .guide-hints {
   display: flex;
   gap: 1.2rem;

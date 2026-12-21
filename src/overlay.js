@@ -162,18 +162,32 @@ listen("osk-show", ({ payload: visible }) => {
 const guideEl = document.getElementById("guide");
 const guideItemsEl = document.getElementById("guide-items");
 
-// Rust sends { items: [label, ...], idx } while the menu is open, null to hide it.
+const guideAdjustEl = document.getElementById("guide-adjust");
+
+// Rust sends { items: [{ label, slider? }], idx } while the menu is open, null
+// to hide it. A slider is { value, max }: `max` segments, `value` of them lit.
 listen("guide-menu", ({ payload }) => {
   guideEl.classList.toggle("visible", !!payload);
   if (!payload) return;
   guideItemsEl.replaceChildren(
-    ...payload.items.map((text, i) => {
+    ...payload.items.map(({ label, slider }, i) => {
       const li = document.createElement("li");
-      li.textContent = text;
+      li.textContent = label;
       if (i === payload.idx) li.classList.add("focused");
+      if (slider) {
+        const bar = document.createElement("div");
+        bar.className = "slider";
+        for (let v = 1; v <= slider.max; v++) {
+          const seg = document.createElement("span");
+          seg.className = "seg" + (v <= slider.value ? " on" : "");
+          bar.append(seg);
+        }
+        li.append(bar);
+      }
       return li;
     }),
   );
+  guideAdjustEl.hidden = !payload.items[payload.idx]?.slider;
 });
 
 let hudTimer;

@@ -6,7 +6,7 @@
 //! the launcher and not fullscreen (fullscreen games keep native controller
 //! input). Tap Back+Start to flip that choice for the current window; hold
 //! Back+Start to jump back to the launcher, or press Guide for a small menu
-//! (go home / close the app / back to it). Apps can opt out of
+//! (go home / close the app / back to it / PC volume). Apps can opt out of
 //! the controller mouse and of the home shortcuts (see `config::Exceptions`);
 //! the exceptions apply to every window in front while that launched app is open.
 
@@ -124,6 +124,8 @@ enum GuideItem {
     Home,
     Close,
     Resume,
+    /// The PC volume; left / right change it.
+    Volume,
 }
 
 /// The Guide menu shown on the overlay over another app.
@@ -338,6 +340,10 @@ impl Desktop {
             (GuideItem::Close, close_label),
             (GuideItem::Resume, resume_label),
         ];
+        let mut items = items;
+        if let Ok(v) = crate::volume::get() {
+            items.push((GuideItem::Volume, volume_label(v)));
+        }
         self.guide_menu = Some(GuideMenu { items, idx: 0 });
         self.repeat = [None; 8];
         self.emit_guide_menu();
@@ -353,8 +359,18 @@ impl Desktop {
 
     fn emit_guide_menu(&self) {
         let Some(menu) = &self.guide_menu else { return };
-        let labels: Vec<&str> = menu.items.iter().map(|(_, l)| l.as_str()).collect();
-        let _ = self.app.emit_to("overlay", "guide-menu", serde_json::json!({ "items": labels, "idx": menu.idx }));
+        let items: Vec<serde_json::Value> = menu
+            .items
+            .iter()
+            .map(|(item, label)| match item {
+                GuideItem::Volume => serde_json::json!({
+                    "label": label,
+                    "slider": { "value": crate::volume::get().unwrap_or(0) / crate::volume::STEP, "max": 100 / crate::volume::STEP },
+                }),
+                _ => serde_json::json!({ "label": label }),
+            })
+            .collect();
+        let _ = self.app.emit_to("overlay", "guide-menu", serde_json::json!({ "items": items, "idx": menu.idx }));
     }
 
     fn guide_menu_tick(&mut self, cur: u32, pressed: u32, now: Instant) {
@@ -372,6 +388,17 @@ impl Desktop {
             }
             moved = true;
         }
+        let on_volume = self.guide_menu.as_ref().is_some_and(|m| m.items[m.idx].0 == GuideItem::Volume);
+        let left = self.repeat_fire(R_LEFT, on_volume && cur & (LEFT | LS_LEFT) != 0, now);
+        let right = self.repeat_fire(R_RIGHT, on_volume && cur & (RIGHT | LS_RIGHT) != 0, now);
+        if left != right {
+            if let Ok(v) = crate::volume::nudge(if right { 1 } else { -1 }) {
+                if let Some(m) = &mut self.guide_menu {
+                    m.items[m.idx].1 = volume_label(v);
+                }
+            }
+            moved = true;
+        }
         if moved {
             self.emit_guide_menu();
         }
@@ -383,6 +410,9 @@ impl Desktop {
             return;
         }
         let Some(item) = self.guide_menu.as_ref().map(|m| m.items[m.idx].0) else { return };
+        if item == GuideItem::Volume {
+            return; // A does nothing on the slider; the menu stays open
+        }
         self.close_guide_menu(cur);
         match item {
             GuideItem::Home => self.go_home(),
@@ -393,7 +423,7 @@ impl Desktop {
                 }
                 self.toast("Closing…", now);
             }
-            GuideItem::Resume => {}
+            GuideItem::Resume | GuideItem::Volume => {}
         }
     }
 
@@ -611,6 +641,10 @@ impl Desktop {
             _ => false,
         }
     }
+}
+
+fn volume_label(percent: u8) -> String {
+    if percent == 0 { "Volume: Muted".into() } else { format!("Volume: {percent}%") }
 }
 
 /// Each level is x1.41 the one below: level 1 = 1/4 of level 5, level 9 = 4x.

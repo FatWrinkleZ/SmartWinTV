@@ -27,6 +27,7 @@ const state = {
   zone: "tiles",  // "tiles" | "tabs": which row has focus on the home screen
   overlay: null,  // { title, items, idx, onBack }
   session: null,  // { name, path, running } while a launched app is still open
+  volume: null,   // PC volume in percent; null until read, or when there are no speakers
   modal: null,    // { onClose, tv? } while the Controls or TV Setup pop-up is open
   lastLaunch: 0,
 };
@@ -319,7 +320,8 @@ function renderSlider(item, i) {
   const { value, min, max } = item.slider;
   const bar = document.createElement("div");
   bar.className = "slider";
-  for (let v = min; v <= max; v++) {
+  // A slider from 0 has no segment for 0: nothing lit means 0.
+  for (let v = Math.max(min, 1); v <= max; v++) {
     const seg = document.createElement("span");
     seg.className = "seg" + (v <= value ? " on" : "") + (v === Math.round((min + max) / 2) ? " mid" : "");
     seg.addEventListener("click", (e) => {
@@ -411,7 +413,25 @@ function confirm(title, onYes, danger = true) {
   ], { onBack: back, idx: 1 });
 }
 
+// PC volume slider: each segment is 10%.
+const VOLUME_STEP = 10;
+const volumeLabel = (v) => (v === 0 ? "PC volume: Muted" : `PC volume: ${v}%`);
+
+// Reads the volume (it may have changed outside the launcher) and redraws the
+// menu if it is still open.
+function refreshVolume() {
+  call("get_volume")
+    .catch(() => null)
+    .then((v) => {
+      if (v === state.volume) return;
+      state.volume = v;
+      const o = state.overlay;
+      if (o?.title === "Menu") openSystemMenu(o.items[o.idx]?.id);
+    });
+}
+
 function openSystemMenu(focusId) {
+  if (focusId === undefined) refreshVolume();
   const power = (action) => () => call("power_action", { action }).catch((e) => toast(String(e), true));
   const reopen = (id) => () => openSystemMenu(id);
   const running = state.session;
@@ -484,6 +504,23 @@ function openSystemMenu(focusId) {
         },
       },
     },
+    ...(state.volume == null
+      ? []
+      : [{
+          id: "volume",
+          label: volumeLabel(state.volume),
+          hint: "Speaker volume of the PC (the TV's own volume is separate)",
+          slider: {
+            value: Math.round(state.volume / VOLUME_STEP),
+            min: 0,
+            max: 100 / VOLUME_STEP,
+            onChange: (v) => {
+              state.volume = v * VOLUME_STEP;
+              call("set_volume", { percent: state.volume }).catch((e) => toast(String(e), true));
+              reopen("volume")();
+            },
+          },
+        }]),
     {
       id: "tv",
       label: "TV Setup",

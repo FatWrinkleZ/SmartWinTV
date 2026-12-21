@@ -6,6 +6,7 @@ mod launcher;
 mod paths;
 mod scanner;
 mod tv;
+mod volume;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -33,6 +34,8 @@ pub fn run() {
             paths::get_path_vars,
             tv::list_com_ports,
             tv::set_tv_port,
+            volume::get_volume,
+            volume::set_volume,
             desktop::set_controller_mouse,
             desktop::set_mouse_speed,
             desktop::osk_type,

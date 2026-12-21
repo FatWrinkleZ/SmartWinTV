@@ -44,6 +44,8 @@ const mock = {
   power_action: ({ action }) => console.info("[mock] power", action),
   set_controller_mouse: ({ enabled }) => console.info("[mock] controller mouse", enabled),
   set_mouse_speed: ({ level }) => console.info("[mock] mouse speed", level),
+  get_volume: () => Number(localStorage.getItem("mock-volume") ?? 40),
+  set_volume: ({ percent }) => localStorage.setItem("mock-volume", percent),
   list_com_ports: () => [
     { name: "COM3", description: "Silicon Labs CP210x USB to UART Bridge" },
     { name: "COM4", description: "Bluetooth" },

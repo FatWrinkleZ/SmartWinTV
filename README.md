@@ -61,11 +61,12 @@ Press **Y / Start** (or **S** on a keyboard) to open the system menu:
 
 - **Controller mouse** on or off
 - **Cursor sensitivity** from 1 to 9 on a slider
+- **PC volume** on a slider, in 10% steps
 - **TV Setup**: pick the COM port of an [ESP32 infrared transmitter](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller) plugged in by USB, and the launcher turns the TV on when the screen wakes or you press the Xbox button, and off when the screen turns off, so no HDMI-CEC adapter is needed
 - **Sleep** turns the screen and TV off but keeps the PC awake, so any controller button wakes everything; **Restart** and **Shut down** work as usual
 - **Controls**, a full button reference inside the launcher
 
-Press the **Xbox button** in any app for a quick menu: **Go home**, **Close** the app, or go back to it. Holding **Back + Start** goes straight home.
+Press the **Xbox button** in any app for a quick menu: **Go home**, **Close** the app, go back to it, or change the **PC volume** (◀ ▶). Holding **Back + Start** goes straight home.
 
 </td>
 </tr>
@@ -118,7 +119,7 @@ When the app in front is **not** the launcher and **not** fullscreen, the contro
 | Anywhere outside the launcher | |
 |---|---|
 | Tap `Back` + `Start` | Turn the controller mouse on/off for the current window (e.g. on for a fullscreen video, off for a windowed game) |
-| `Guide` (Xbox button) | Open the Guide menu over the app: Go home / Close the app / Back to it (D-pad + `A`, `B` or `Guide` to dismiss), unless the app opted out (see below) |
+| `Guide` (Xbox button) | Open the Guide menu over the app: Go home / Close the app / Back to it / PC volume (D-pad + `A`, ◀ ▶ on the volume, `B` or `Guide` to dismiss), unless the app opted out (see below) |
 | Hold `Back` + `Start` | Go straight back to the launcher, unless the app opted out |
 
 **Per-app exceptions:** press `X` on an app's tile in the launcher to switch these off for that app:
@@ -183,6 +184,7 @@ src-tauri/
   src/config.rs       load/save config.json, import from the old TvLauncher
   src/launcher.rs     launching apps, sleep (screen + TV off)/restart/shutdown
   src/tv.rs           TV on/off through the ESP32 IR transmitter (COM port), tv.log
+  src/volume.rs       PC master volume (Core Audio)
   src/scanner.rs      Start Menu scan for installed apps
   src/files.rs        folder listing for the icon file browser
   src/desktop/        controller mouse + keyboard (XInput, SendInput, overlay window);
