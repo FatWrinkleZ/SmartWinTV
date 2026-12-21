@@ -290,11 +290,13 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
 }
 .overlay.hidden .panel { transform: translateX(4rem); }
 
-.panel h2 { margin: 0 0.8rem 1.2rem; font-size: 1.7rem; font-weight: 700; }
+.panel h2 { flex: none; margin: 0 0.8rem 1.2rem; font-size: 1.7rem; font-weight: 700; }
 .panel h2:has(+ .panel-subtitle:not([hidden])) { margin-bottom: 0.3rem; }
 
-/* Current folder in the file browser. */
+/* Current folder in the file browser. Never squeezed by a long list: only
+   the list shrinks and scrolls. */
 .panel-subtitle {
+  flex: none;
   margin: 0 0.8rem 1rem;
   font-size: 0.85rem;
   color: var(--text-dim);

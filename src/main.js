@@ -513,6 +513,7 @@ function openSystemMenu(focusId) {
     update,
     ...sessionItems,
     { id: "scan", label: "Scan for installed apps", hint: "Start Menu shortcuts", action: openScan },
+    { id: "add-file", label: "Add an app from a file", hint: "Browse for a program or shortcut, starting in your user folder", action: openAddFromFile },
     //{ id: "import", label: "Import from TvLauncher", hint: "Copies apps from the Python launcher", action: importOld },
     { id: "fullscreen", label: "Toggle fullscreen", hint: "F11", action: () => { closeOverlay(); toggleFullscreen(); } },
     {
@@ -730,55 +731,82 @@ async function openImagePicker(app, spec) {
   } catch (err) {
     toast(String(err), true);
   }
-  browseImages(app, spec, dir, current);
+  browseFiles({
+    title: spec.title,
+    images: true,
+    back: () => openAppOptions(app, spec.field),
+    empty: { label: "No folders or images here", hint: "Copy images into this folder, or go up to browse" },
+    pick: (e) => {
+      app[spec.field] = shortenPath(e.path);
+      save();
+      renderTiles();
+      toast(`${spec.noun[0].toUpperCase()}${spec.noun.slice(1)} set for ${app.name}`);
+      openAppOptions(app, spec.field);
+    },
+  }, dir, current);
 }
 
+// The built-in file browser. `picker` is { title, images, back, pick(entry), empty }:
+// `images` lists pictures with a preview (otherwise programs and shortcuts),
+// `back` leaves the browser from the top level, `pick` gets the chosen file,
+// and `empty` is the row shown in a folder with nothing to list.
 let browseToken = 0;
-async function browseImages(app, spec, dir, focusPath) {
+async function browseFiles(picker, dir, focusPath) {
   const token = ++browseToken;
-  const back = () => openAppOptions(app, spec.field);
-  openOverlay(spec.title, [{ label: "Loading…" }], { onBack: back, subtitle: dir || "This PC" });
+  openOverlay(picker.title, [{ label: "Loading…" }], { onBack: picker.back, subtitle: dir || "This PC" });
 
   let listing;
   try {
-    listing = await call("list_dir", { path: dir });
+    listing = await call("list_dir", { path: dir, kind: picker.images ? "images" : "apps" });
   } catch (err) {
     if (token !== browseToken || !state.overlay) return;
     toast(String(err), true);
-    if (dir) return browseImages(app, spec, "", null); // e.g. a folder that was deleted
-    return back();
+    if (dir) return browseFiles(picker, "", null); // e.g. a folder that was deleted
+    return picker.back();
   }
-  if (token !== browseToken || !state.overlay) return; // left the picker meanwhile
+  if (token !== browseToken || !state.overlay) return; // left the browser meanwhile
 
   const hasParent = listing.parent !== null && listing.parent !== undefined;
-  const up = hasParent ? () => browseImages(app, spec, listing.parent, listing.path) : back;
+  const up = hasParent ? () => browseFiles(picker, listing.parent, listing.path) : picker.back;
   const items = listing.entries.map((e) =>
     e.isDir
-      ? { label: `📁  ${e.name}`, path: e.path, action: () => browseImages(app, spec, e.path, null) }
-      : {
-          label: e.name,
-          path: e.path,
-          preview: e.path,
-          action: () => {
-            app[spec.field] = shortenPath(e.path);
-            save();
-            renderTiles();
-            toast(`${spec.noun[0].toUpperCase()}${spec.noun.slice(1)} set for ${app.name}`);
-            openAppOptions(app, spec.field);
-          },
-        },
+      ? { label: `📁  ${e.name}`, path: e.path, action: () => browseFiles(picker, e.path, null) }
+      : { label: e.name, path: e.path, preview: picker.images ? e.path : undefined, action: () => picker.pick(e) },
   );
   if (hasParent) items.unshift({ label: "⬆  Up one folder", hint: listing.parent || "This PC", action: up });
-  if (!listing.entries.length) items.push({ label: "No folders or images here", hint: "Copy images into this folder, or go up to browse" });
+  if (!listing.entries.length) items.push(picker.empty);
 
   const lower = focusPath?.toLowerCase();
   const focus = lower ? items.findIndex((it) => it.path?.toLowerCase() === lower) : -1;
-  openOverlay(spec.title, items, {
+  openOverlay(picker.title, items, {
     onBack: up,
     idx: focus >= 0 ? focus : 0,
     subtitle: listing.path || "This PC",
-    preview: listing.entries.some((e) => !e.isDir),
+    preview: picker.images && listing.entries.some((e) => !e.isDir),
   });
+}
+
+// Adds one program or shortcut picked in the file browser, starting in the
+// user's home folder (C:\Users\<name>).
+function openAddFromFile() {
+  const home = expandVars("%USERPROFILE%");
+  browseFiles({
+    title: "Add an app",
+    images: false,
+    back: () => openSystemMenu("add-file"),
+    empty: { label: "No folders or programs here", hint: "Programs and shortcuts: .exe, .lnk, .url, .bat, .cmd" },
+    pick: (e) => {
+      if (state.config.apps.some((a) => expandVars(a.path).toLowerCase() === e.path.toLowerCase())) {
+        return toast(`${e.name} is already on the home screen`, true);
+      }
+      const name = e.name.replace(/\.(exe|lnk|url|bat|cmd)$/i, "");
+      state.config.apps.push({ name, path: e.path, icon: "", hero: "", category: "Programs", args: "" });
+      save();
+      closeOverlay();
+      renderTiles();
+      toast(`Added ${name} to Programs`);
+    },
+  }, home === "%USERPROFILE%" ? "" : home, null);
 }
 
 async function openScan() {
