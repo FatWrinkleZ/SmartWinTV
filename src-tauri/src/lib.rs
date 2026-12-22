@@ -28,6 +28,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             config::get_config,
             config::save_config,
+            config::reload_config,
             config::import_tvlauncher_config,
             files::list_dir,
             files::media_dir,
@@ -44,6 +45,7 @@ pub fn run() {
             updater::install_update,
             desktop::set_controller_mouse,
             desktop::set_mouse_speed,
+            desktop::show_desktop,
             desktop::osk_type,
             desktop::osk_key,
             desktop::session::get_session,

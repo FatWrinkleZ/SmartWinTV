@@ -514,6 +514,7 @@ function openSystemMenu(focusId) {
     ...sessionItems,
     { id: "scan", label: "Scan for installed apps", hint: "Start Menu shortcuts", action: openScan },
     { id: "add-file", label: "Add an app from a file", hint: "Browse for a program or shortcut, starting in your user folder", action: openAddFromFile },
+    { id: "reload", label: "Reload config", hint: "Re-reads config.json, e.g. after editing it by hand", action: reloadConfig },
     { id: "fullscreen", label: "Toggle fullscreen", hint: "F11", action: () => { closeOverlay(); toggleFullscreen(); } },
     {
       id: "clock",
@@ -1077,6 +1078,39 @@ async function chooseTvPort() {
 
 // ---------------------------------------------------------------- startup
 
+// Xbox button in the launcher: on the home screen in fullscreen it minimises
+// the launcher to show the desktop (the Xbox button there opens a menu that
+// brings it back). With a menu or pop-up open, or in a window, it acts like
+// Start / Y as before.
+async function onGuide() {
+  const onHome = !state.overlay && !state.modal;
+  if (isTauri && onHome && (await getCurrentWindow().isFullscreen())) {
+    return call("show_desktop").catch((e) => toast(String(e), true));
+  }
+  onAction("menu");
+}
+
+// Menu → Reload: re-reads config.json (e.g. after editing it by hand) and
+// redraws the home screen. A file with a mistake is reported, not loaded.
+async function reloadConfig() {
+  let config;
+  try {
+    config = await call("reload_config");
+  } catch (err) {
+    return toast(String(err), true);
+  }
+  state.config = config;
+  state.cat = Math.min(state.cat, tabs().length - 1);
+  state.idx = Math.min(state.idx, Math.max(0, visibleApps().length - 1));
+  closeOverlay();
+  renderAll();
+  if (isTauri) {
+    const win = getCurrentWindow();
+    if ((await win.isFullscreen()) !== config.settings.fullscreen) await win.setFullscreen(config.settings.fullscreen);
+  }
+  toast(`Reloaded config.json: ${config.apps.length} app${config.apps.length === 1 ? "" : "s"}`);
+}
+
 function onAction(action) {
   if (action === "fullscreen") return toggleFullscreen();
   if (state.modal) return handleModal(action);
@@ -1110,8 +1144,8 @@ async function start() {
   }
 
   state.session = await call("get_session");
-  // The controller's Guide button, seen by Rust: opens the side menu, like Start.
-  onEvent("guide", () => onAction("menu"));
+  // The controller's Guide button, seen by Rust while the launcher is in front.
+  onEvent("guide", onGuide);
   onEvent("session", (session) => {
     state.session = session;
     renderSession();
@@ -1139,7 +1173,12 @@ async function start() {
       toast(`${connected ? "Controller connected" : "Controller disconnected"}: ${pad.id.split("(")[0].trim()}`),
   });
   // Sent by Rust when Windows turns the display off or on: no per-frame work while it's off.
-  onEvent("display", ({ on }) => (on ? input.resume() : input.pause()));
+  onEvent("display", ({ on }) => (on ? input.resume("display") : input.pause("display")));
+  // No controller input while minimised (Xbox button on the home screen) or
+  // behind another app, so a press meant for the desktop can't launch a tile.
+  if (isTauri) {
+    getCurrentWindow().onFocusChanged(({ payload: focused }) => (focused ? input.resume("focus") : input.pause("focus")));
+  }
 }
 
 start();

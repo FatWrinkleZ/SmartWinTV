@@ -23,6 +23,17 @@ pub struct Foreground {
     pub monitor_height: i32,
 }
 
+impl Foreground {
+    /// Stand-in when Windows reports no foreground window (during a switch, or
+    /// after a minimise with nothing else to activate) or it can't be read:
+    /// treated as the desktop, so the controller falls back to mouse mode
+    /// rather than keep a stale "the launcher is in front".
+    pub fn desktop() -> Self {
+        let height = unsafe { GetSystemMetrics(SM_CYSCREEN) };
+        Foreground { hwnd: 0, ours: false, fullscreen: false, shell: true, monitor_height: height.max(1) }
+    }
+}
+
 fn monitor_info(h: HWND) -> Option<MONITORINFO> {
     let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     unsafe { GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut info) }
@@ -49,10 +60,14 @@ pub fn foreground() -> Option<Foreground> {
     let m = info.rcMonitor;
     let covers = rect.left <= m.left && rect.top <= m.top && rect.right >= m.right && rect.bottom >= m.bottom;
     // The desktop and taskbar also "cover" the screen but should get a mouse.
-    let shell = matches!(class_name(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd");
+    // A minimised window can stay "foreground" when there's nothing else to
+    // activate (e.g. the launcher minimised to show the desktop): that's the
+    // desktop as far as the controller is concerned.
+    let minimised = unsafe { IsIconic(h) }.as_bool();
+    let shell = minimised || matches!(class_name(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd");
     Some(Foreground {
         hwnd: h.0 as isize,
-        ours: pid == std::process::id(),
+        ours: pid == std::process::id() && !minimised,
         fullscreen: covers && !shell,
         shell,
         monitor_height: m.bottom - m.top,
@@ -97,6 +112,17 @@ pub fn bring_to_front(raw: isize) {
             let _ = ShowWindow(h, SW_RESTORE);
         }
         let _ = SetForegroundWindow(h);
+    }
+}
+
+/// Makes the desktop the foreground window, so keyboard input (and the
+/// controller's mouse mode) goes there, e.g. after minimising the launcher.
+pub fn activate_desktop() {
+    let shell = unsafe { GetShellWindow() };
+    if !shell.0.is_null() {
+        unsafe {
+            let _ = SetForegroundWindow(shell);
+        }
     }
 }
 

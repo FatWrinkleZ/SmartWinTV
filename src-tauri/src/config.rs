@@ -172,6 +172,26 @@ pub fn save_config(app: AppHandle, config: Config) -> Result<(), String> {
     Ok(())
 }
 
+/// Menu → Reload: re-reads config.json (e.g. after editing it by hand) and
+/// applies the settings the backend keeps. Unlike startup, a file with a
+/// mistake is an error rather than a fresh default config, so a typo can't
+/// lead to the file being overwritten on the next save.
+#[tauri::command]
+pub fn reload_config(app: AppHandle) -> Result<Config, String> {
+    let path = config_path(&app)?;
+    let config: Config = if path.exists() {
+        let text = fs::read_to_string(&path).map_err(|e| format!("Can't read config.json: {e}"))?;
+        serde_json::from_str(&text).map_err(|e| format!("config.json has a mistake: {e}"))?
+    } else {
+        Config::default()
+    };
+    crate::desktop::session::refresh_exceptions(&config);
+    crate::desktop::set_controller_mouse(config.settings.controller_mouse);
+    crate::desktop::set_mouse_speed(config.settings.mouse_speed);
+    crate::tv::use_port(&config.settings.tv_port);
+    Ok(config)
+}
+
 /// Merges apps from the original Python TvLauncher
 /// (%APPDATA%\TVLauncher\launcher_apps.json) into this launcher's config.
 /// Returns the updated config and how many apps were added.

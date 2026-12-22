@@ -67,6 +67,8 @@ enum Msg {
     Off,
     /// Switch to another COM port (None = no TV control) and test it.
     SetPort(Option<String>, Sender<Result<(), String>>),
+    /// The port from a reloaded config: switched to only if it changed.
+    UsePort(Option<String>),
 }
 
 fn post(msg: Msg) {
@@ -105,6 +107,11 @@ pub fn init(app: &AppHandle) {
                     Msg::SetPort(port, reply) => {
                         let _ = reply.send(worker.set_port(port));
                     }
+                    Msg::UsePort(port) => {
+                        if port != worker.port {
+                            let _ = worker.set_port(port);
+                        }
+                    }
                 }
             }
         })
@@ -119,6 +126,13 @@ pub fn display_changed(on: bool) {
 /// Turns the TV on now (the Xbox button).
 pub fn on() {
     post(Msg::On);
+}
+
+/// Uses this COM port ("" = none) if it differs from the current one, e.g.
+/// after config.json was edited by hand and reloaded.
+pub fn use_port(port: &str) {
+    let port = Some(port.trim().to_string()).filter(|p| !p.is_empty());
+    post(Msg::UsePort(port));
 }
 
 /// Turns the TV off now (Sleep from the menu).

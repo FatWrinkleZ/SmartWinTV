@@ -22,6 +22,7 @@ const mock = {
       settings: { showClock: true, fullscreen: true, wallpaper: "", controllerMouse: true, mouseSpeed: 5, tvPort: "" },
     },
   save_config: ({ config }) => localStorage.setItem(MOCK_KEY, JSON.stringify(config)),
+  reload_config: () => mock.get_config(),
   import_tvlauncher_config: () => { throw "Import only works inside the Tauri app"; },
   scan_programs: () =>
     ["Blender", "GIMP", "OBS Studio", "VLC media player", "Visual Studio Code"].map((name) => ({

@@ -6,7 +6,7 @@
 //! the launcher and not fullscreen (fullscreen games keep native controller
 //! input). Tap Back+Start to flip that choice for the current window; hold
 //! Back+Start to jump back to the launcher, or press Guide for a small menu
-//! (go home / close the app / back to it / PC volume). Apps can opt out of
+//! (go home / close the app / back to it / PC volume / sleep). Apps can opt out of
 //! the controller mouse and of the home shortcuts (see `config::Exceptions`);
 //! the exceptions apply to every window in front while that launched app is open.
 
@@ -126,6 +126,8 @@ enum GuideItem {
     Resume,
     /// The PC volume; left / right change it.
     Volume,
+    /// Screen and TV off, like Sleep in the launcher menu.
+    Sleep,
 }
 
 /// The Guide menu shown on the overlay over another app.
@@ -198,12 +200,11 @@ impl Desktop {
 
         if now - self.fg_checked >= FOREGROUND_EVERY {
             self.fg_checked = now;
-            if let Some(fg) = win::foreground() {
-                if fg.hwnd != self.fg.hwnd {
-                    self.manual = false;
-                }
-                self.fg = fg;
+            let fg = win::foreground().unwrap_or_else(win::Foreground::desktop);
+            if fg.hwnd != self.fg.hwnd {
+                self.manual = false;
             }
+            self.fg = fg;
             self.exceptions = session::exceptions();
         }
 
@@ -271,8 +272,9 @@ impl Desktop {
     }
 
     fn handle_combos(&mut self, cur: u32, pressed: u32, now: Instant) {
-        // Apps can opt out of the home shortcuts (e.g. ES-DE / RetroArch).
-        let home_allowed = !self.fg.ours && !self.exc().no_guide_home;
+        // Apps can opt out of the home shortcuts (e.g. ES-DE / RetroArch); the
+        // desktop always has them, even with such an app open in the background.
+        let home_allowed = !self.fg.ours && (self.fg.shell || !self.exc().no_guide_home);
         if pressed & b(xinput::GUIDE) != 0 {
             // The Xbox button also turns the TV on, e.g. after the remote turned it off.
             crate::tv::on();
@@ -327,23 +329,23 @@ impl Desktop {
         self.release_all();
         self.set_osk(false);
         let session = session::current().filter(|s| s.running);
-        let close_label = match &session {
-            Some(s) => format!("Close {}", s.name),
-            None => "Close this window".to_string(),
-        };
-        let resume_label = match &session {
-            Some(s) => format!("Back to {}", s.name),
-            None => "Back to the app".to_string(),
-        };
-        let items = vec![
-            (GuideItem::Home, "Go home".to_string()),
-            (GuideItem::Close, close_label),
-            (GuideItem::Resume, resume_label),
-        ];
-        let mut items = items;
+        let mut items = vec![(GuideItem::Home, "Go home".to_string())];
+        if self.fg.shell {
+            // On the desktop (e.g. after the Xbox button minimised the launcher)
+            // there's no window to close.
+            items.push((GuideItem::Resume, "Back to the desktop".to_string()));
+        } else {
+            let (close_label, resume_label) = match &session {
+                Some(s) => (format!("Close {}", s.name), format!("Back to {}", s.name)),
+                None => ("Close this window".to_string(), "Back to the app".to_string()),
+            };
+            items.push((GuideItem::Close, close_label));
+            items.push((GuideItem::Resume, resume_label));
+        }
         if let Ok(v) = crate::volume::get() {
             items.push((GuideItem::Volume, volume_label(v)));
         }
+        items.push((GuideItem::Sleep, "Sleep (screen and TV off)".to_string()));
         self.guide_menu = Some(GuideMenu { items, idx: 0 });
         self.repeat = [None; 8];
         self.emit_guide_menu();
@@ -423,6 +425,10 @@ impl Desktop {
                 }
                 self.toast("Closing…", now);
             }
+            GuideItem::Sleep => {
+                crate::tv::off();
+                fake_sleep();
+            }
             GuideItem::Resume | GuideItem::Volume => {}
         }
     }
@@ -492,7 +498,12 @@ impl Desktop {
             sim::chord(&[VK_LWIN], VK_TAB);
         }
         if self.tapped(released, xinput::BACK) {
-            sim::chord(&[VK_MENU], VK_LEFT);
+            if self.fg.shell {
+                // On the desktop: Alt+Space, PowerToys Run's shortcut.
+                sim::chord(&[VK_MENU], VK_SPACE);
+            } else {
+                sim::chord(&[VK_MENU], VK_LEFT); // back, in browsers and Explorer
+            }
         }
         if self.tapped(released, xinput::START) {
             sim::tap(VK_LWIN);
@@ -705,6 +716,16 @@ pub fn set_controller_mouse(enabled: bool) {
 #[tauri::command]
 pub fn set_mouse_speed(level: u8) {
     SPEED_LEVEL.store(level.clamp(1, MAX_SPEED_LEVEL), Ordering::Relaxed);
+}
+
+/// The Xbox button on the launcher's home screen: minimise the launcher and
+/// hand the foreground to the desktop, where the controller drives the mouse.
+#[tauri::command]
+pub fn show_desktop(app: AppHandle) -> Result<(), String> {
+    let main = app.get_webview_window("main").ok_or("No launcher window")?;
+    main.minimize().map_err(|e| e.to_string())?;
+    win::activate_desktop();
+    Ok(())
 }
 
 #[tauri::command]

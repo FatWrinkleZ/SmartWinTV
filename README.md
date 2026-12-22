@@ -23,6 +23,7 @@ Your apps sit in one row of big cover tiles, grouped into categories (**All**, *
 - **D-pad** to move, **A** to launch, **LB / RB** to switch category
 - **Scan for installed apps** finds programs in your Start Menu, so there's no config file to write
 - **Add an app from a file** browses from your user folder for one program or shortcut (.exe, .lnk, .url, .bat, .cmd) the scan didn't find
+- **Reload config** re-reads config.json after you edit it by hand, without restarting the launcher. A file with a mistake is reported with its line and column instead of being loaded
 - **One app at a time:** the launcher keeps track of what you opened, shows an *OPEN* badge on it, and comes back to the front by itself when you close it
 
 ### Make it yours
@@ -67,7 +68,7 @@ Press **Y / Start** (or **S** on a keyboard) to open the system menu:
 - **Sleep** turns the screen and TV off but keeps the PC awake, so any controller button wakes everything; **Restart** and **Shut down** work as usual
 - **Controls**, a full button reference inside the launcher
 
-Press the **Xbox button** in any app for a quick menu: **Go home**, **Close** the app, go back to it, or change the **PC volume** (◀ ▶). Holding **Back + Start** goes straight home.
+Press the **Xbox button** on the launcher's home screen to minimise it and use the desktop with the controller. Press it again on the desktop, or in any app, for a quick menu: **Go home**, **Close** the app (not on the desktop), go back, change the **PC volume** (◀ ▶), or **Sleep**. Holding **Back + Start** goes straight home.
 
 </td>
 </tr>
@@ -95,7 +96,7 @@ The first `npm run app` compiles the Rust side, which takes a few minutes. Later
 | Launch/select | Enter, Space             | A              |
 | Back / close  | Esc, Backspace           | B              |
 | App options   | X or C                   | X              |
-| System menu   | S                        | Y, Start or Guide (Xbox button) |
+| System menu   | S                        | Y or Start (Guide on the home screen minimises the launcher) |
 | Category row  | Up to focus the pills, Left / Right to pick, Down to return | same on D-pad |
 | Jump category (a page, in menus) | Q / E, PageUp / PageDown | LB / RB |
 | Fullscreen    | F11                      |                |
@@ -120,7 +121,7 @@ When the app in front is **not** the launcher and **not** fullscreen, the contro
 | Anywhere outside the launcher | |
 |---|---|
 | Tap `Back` + `Start` | Turn the controller mouse on/off for the current window (e.g. on for a fullscreen video, off for a windowed game) |
-| `Guide` (Xbox button) | Open the Guide menu over the app: Go home / Close the app / Back to it / PC volume (D-pad + `A`, ◀ ▶ on the volume, `B` or `Guide` to dismiss), unless the app opted out (see below) |
+| `Guide` (Xbox button) | Open the Guide menu over the app or the desktop: Go home / Close the app / Back to it / PC volume / Sleep (D-pad + `A`, ◀ ▶ on the volume, `B` or `Guide` to dismiss), unless the app opted out (see below; the desktop always has it) |
 | Hold `Back` + `Start` | Go straight back to the launcher, unless the app opted out |
 
 **Per-app settings:** press `X` on an app's tile in the launcher, then **App settings**, to change these for that app:
@@ -144,7 +145,7 @@ They're saved in config.json as `disableControllerMouse` / `disableGuideHome` / 
 | `L3` (click left stick) | Open on-screen keyboard |
 | D-pad | Arrow keys (unless switched off for the app) |
 | `LB` / `RB` | Previous / next tab |
-| `Back` | Browser back (Alt+Left) |
+| `Back` | Browser back (Alt+Left). On the desktop: Alt+Space, which opens [PowerToys Run](https://learn.microsoft.com/windows/powertoys/run) if it's installed |
 | `Start` | Windows Start menu |
 | `R3` | Task view (Win+Tab) |
 
