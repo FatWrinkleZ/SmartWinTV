@@ -535,6 +535,21 @@ kbd.btn-b { background: #d8434f; }
 
 .tv-hints { display: flex; justify-content: center; gap: 1.4rem; font-size: 0.95rem; color: var(--text-dim); }
 
+/* App settings pop-up: a list of on/off rows, laid out like TV Setup. */
+.modal-card:has(.app-settings) { width: min(38rem, 100%); }
+.modal-body.app-settings { display: flex; flex-direction: column; align-items: stretch; gap: 1.2rem; }
+.modal-intro { margin: 0; font-size: 1.05rem; line-height: 1.45; color: var(--text-dim); }
+.modal-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 55vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.modal-list .menu-item small { white-space: normal; }
+.modal-hints { display: flex; justify-content: center; gap: 1.4rem; font-size: 0.95rem; color: var(--text-dim); }
+
 /* ==========================================================================
    "App is open" indicator
    ========================================================================== */

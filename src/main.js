@@ -514,7 +514,6 @@ function openSystemMenu(focusId) {
     ...sessionItems,
     { id: "scan", label: "Scan for installed apps", hint: "Start Menu shortcuts", action: openScan },
     { id: "add-file", label: "Add an app from a file", hint: "Browse for a program or shortcut, starting in your user folder", action: openAddFromFile },
-    //{ id: "import", label: "Import from TvLauncher", hint: "Copies apps from the Python launcher", action: importOld },
     { id: "fullscreen", label: "Toggle fullscreen", hint: "F11", action: () => { closeOverlay(); toggleFullscreen(); } },
     {
       id: "clock",
@@ -593,59 +592,8 @@ function openSystemMenu(focusId) {
   openOverlay("Menu", items, { idx: Math.max(0, items.findIndex((it) => it.id === focusId)) });
 }
 
-function openAppOptions(app, focusId) {
-  // Per-app exceptions; they apply while this app (and anything it opens) is in front.
-  const toggle = (id, key, label, offHint, onHint) => ({
-    id,
-    label: `${label}: ${app[key] ? "Off" : "On"}`,
-    hint: app[key] ? offHint : onHint,
-    action: () => {
-      app[key] = !app[key];
-      // No controller mouse at all overrides "always active".
-      if (key === "disableControllerMouse" && app[key]) app.cursorAlwaysActive = false;
-      save();
-      openAppOptions(app, id);
-    },
-  });
-  const exceptions = [
-    {
-      id: "always-cursor",
-      label: `Cursor always active: ${app.cursorAlwaysActive ? "On" : "Off"}`,
-      hint: app.cursorAlwaysActive
-        ? "The controller mouse stays on in this app, fullscreen too"
-        : "Off: fullscreen windows need Back + Start to turn the cursor on",
-      action: () => {
-        app.cursorAlwaysActive = !app.cursorAlwaysActive;
-        if (app.cursorAlwaysActive && app.disableControllerMouse) {
-          app.disableControllerMouse = false;
-          toast("Controller mouse turned back on for this app");
-        }
-        save();
-        openAppOptions(app, "always-cursor");
-      },
-    },
-    toggle(
-      "mouse",
-      "disableControllerMouse",
-      "Controller mouse",
-      "Never acts as a mouse/keyboard while this app is open",
-      "Acts as a mouse in its windows (turn off for apps with controller support)",
-    ),
-    toggle(
-      "dpad",
-      "disableDpadArrows",
-      "D-pad as arrow keys",
-      "The D-pad goes to the app untouched (no duplicate presses in apps with controller support)",
-      "The D-pad presses arrow keys in mouse mode (turn off if presses arrive twice)",
-    ),
-    toggle(
-      "guide",
-      "disableGuideHome",
-      "Home shortcuts",
-      "Xbox button and Back + Start go to the app, not home",
-      "Xbox button opens the home menu, hold Back + Start goes home (turn off for e.g. RetroArch)",
-    ),
-  ];
+// Opens on App settings unless `focusId` names another row (e.g. after a change).
+function openAppOptions(app, focusId = "settings") {
   const moves = state.config.categories
     .filter((c) => c !== app.category)
     .map((c) => ({
@@ -682,9 +630,13 @@ function openAppOptions(app, focusId) {
       : []),
   ];
   const items = [
+    {
+      id: "settings",
+      label: "App settings",
+      action: () => openAppSettings(app),
+    },
     ...imageItems("icon", "icon", "Cover image for the tile (portrait, 600×900 works best)"),
     ...imageItems("hero", "hero image", "Background while the tile is focused (16:9 works best)"),
-    ...exceptions,
     ...moves,
     {
       label: "Remove from launcher",
@@ -700,6 +652,121 @@ function openAppOptions(app, focusId) {
     },
   ];
   openOverlay(app.name, items, { idx: Math.max(0, items.findIndex((it) => it.id === focusId)) });
+}
+
+// ---------------------------------------------------------------- app settings pop-up
+
+// Per-app exceptions; they apply while this app (and anything it opens) is open.
+// Each row is checked when the feature is on; `key` is the config field and
+// `inverted` means the field stores "off" (e.g. disableControllerMouse).
+const APP_SETTINGS = [
+  {
+    key: "disableControllerMouse",
+    inverted: true,
+    label: "Controller mouse",
+    on: "Acts as a mouse in its windows (turn off for apps with controller support)",
+    off: "Never acts as a mouse/keyboard while this app is open",
+  },
+  {
+    key: "cursorAlwaysActive",
+    label: "Cursor always active",
+    on: "The controller mouse stays on in this app, fullscreen too",
+    off: "Fullscreen windows need Back + Start to turn the cursor on",
+  },
+  {
+    key: "disableDpadArrows",
+    inverted: true,
+    label: "D-pad as arrow keys",
+    on: "The D-pad presses arrow keys in mouse mode (turn off if presses arrive twice)",
+    off: "The D-pad goes to the app untouched (no duplicate presses in apps with controller support)",
+  },
+  {
+    key: "disableGuideHome",
+    inverted: true,
+    label: "Home shortcuts",
+    on: "Xbox button opens the home menu, hold Back + Start goes home (turn off for e.g. RetroArch)",
+    off: "Xbox button and Back + Start go to the app, not home",
+  },
+  {
+    key: "noSleepWhenInactive",
+    label: "No sleep when inactive",
+    on: "The screen and TV stay on while this app is open, e.g. for music",
+    off: "The screen and TV turn off after the usual idle time",
+  },
+];
+
+const settingOn = (app, s) => !!app[s.key] !== !!s.inverted;
+
+// One line for the X menu: the settings that differ from the defaults.
+function appSettingsSummary(app) {
+  const changed = APP_SETTINGS.filter((s) => !!app[s.key]).map((s) => `${s.label}: ${settingOn(app, s) ? "On" : "Off"}`);
+  return changed.length ? changed.join(" · ") : "Controller, Home button and sleep options for this app";
+}
+
+function openAppSettings(app) {
+  closeOverlay();
+  el.modalTitle.textContent = `${app.name} settings`;
+  el.modalBody.classList.add("app-settings");
+  el.modalOk.hidden = true;
+  el.modal.classList.remove("hidden");
+  state.modal = { appSettings: { app, idx: 0 }, onClose: () => openAppOptions(app, "settings") };
+  renderAppSettings();
+}
+
+function renderAppSettings() {
+  const { app, idx } = state.modal.appSettings;
+  const intro = document.createElement("p");
+  intro.className = "modal-intro";
+  intro.textContent = "These apply while this app, and anything it opens, is open.";
+
+  const list = document.createElement("ul");
+  list.className = "modal-list";
+  APP_SETTINGS.forEach((s, i) => {
+    const on = settingOn(app, s);
+    const li = document.createElement("li");
+    li.className = "menu-item checkable " + (on ? "checked" : "unchecked") + (i === idx ? " focused" : "");
+    li.textContent = s.label;
+    const hint = document.createElement("small");
+    hint.textContent = on ? s.on : s.off;
+    li.append(hint);
+    li.addEventListener("click", () => {
+      state.modal.appSettings.idx = i;
+      toggleAppSetting();
+    });
+    list.append(li);
+  });
+
+  const hints = document.createElement("div");
+  hints.className = "modal-hints";
+  hints.innerHTML = '<span><kbd class="btn-a">A</kbd>Turn on / off</span><span><kbd class="btn-b">B</kbd>Done</span>';
+
+  el.modalBody.replaceChildren(intro, list, hints);
+  list.children[idx]?.scrollIntoView({ block: "nearest" });
+}
+
+function toggleAppSetting() {
+  const { app, idx } = state.modal.appSettings;
+  const s = APP_SETTINGS[idx];
+  app[s.key] = !app[s.key];
+  // No controller mouse at all and "cursor always active" can't both hold.
+  if (s.key === "disableControllerMouse" && app.disableControllerMouse) app.cursorAlwaysActive = false;
+  if (s.key === "cursorAlwaysActive" && app.cursorAlwaysActive && app.disableControllerMouse) {
+    app.disableControllerMouse = false;
+    toast("Controller mouse turned back on for this app");
+  }
+  save();
+  renderAppSettings();
+}
+
+function handleAppSettings(action) {
+  const m = state.modal.appSettings;
+  const n = APP_SETTINGS.length;
+  switch (action) {
+    case "up": m.idx = (m.idx - 1 + n) % n; return renderAppSettings();
+    case "down": m.idx = (m.idx + 1) % n; return renderAppSettings();
+    case "accept": return toggleAppSetting();
+    case "back": case "menu": return closeModal();
+  }
 }
 
 // ---------------------------------------------------------------- image picker
@@ -882,13 +949,14 @@ function closeModal() {
   const { onClose } = state.modal;
   state.modal = null;
   el.modal.classList.add("hidden");
-  el.modalBody.classList.remove("tv-setup");
+  el.modalBody.classList.remove("tv-setup", "app-settings");
   el.modalOk.hidden = false;
   onClose?.();
 }
 
 function handleModal(action) {
   if (state.modal.tv) return handleTvSetup(action);
+  if (state.modal.appSettings) return handleAppSettings(action);
   const step = el.modalBody.clientHeight * 0.4;
   switch (action) {
     case "up": return el.modalBody.scrollBy({ top: -step, behavior: "smooth" });

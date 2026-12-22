@@ -36,7 +36,7 @@ Press **X** on any tile to open its options:
 - **Set icon / Change icon** opens a file browser inside the launcher, built for the controller, starting in `%LAUNCHER%\AppIcons`. Browse anywhere on the PC, see a preview of each image, and pick a cover with **A**. Portrait 600×900 art (like SteamGridDB's grids) fits the tiles best.
 - **Set hero image** works the same way, starting in `%LAUNCHER%\HeroImages`, and shows the image full screen behind the home screen while that app is focused. Wide 16:9 art fits best.
 - **Move to…** puts the app in another category
-- **Per-app exceptions** turn off the controller mouse or the home shortcuts for apps with their own controller support, such as ES-DE or RetroArch
+- **App settings** opens a pop-up of on/off switches for that app: the controller mouse and home shortcuts (for apps with their own controller support, such as ES-DE or RetroArch), and keeping the screen on (for music apps)
 - **Remove from launcher**
 
 ### A built-in keyboard for every app
@@ -123,14 +123,15 @@ When the app in front is **not** the launcher and **not** fullscreen, the contro
 | `Guide` (Xbox button) | Open the Guide menu over the app: Go home / Close the app / Back to it / PC volume (D-pad + `A`, ◀ ▶ on the volume, `B` or `Guide` to dismiss), unless the app opted out (see below) |
 | Hold `Back` + `Start` | Go straight back to the launcher, unless the app opted out |
 
-**Per-app exceptions:** press `X` on an app's tile in the launcher to switch these off for that app:
+**Per-app settings:** press `X` on an app's tile in the launcher, then **App settings**, to change these for that app:
 
 - **Controller mouse:** never act as a mouse/keyboard while the app is open (for ES-DE, RetroArch, Steam Big Picture, ...)
 - **Home shortcuts:** let the app use the Guide button and Back + Start itself
 - **D-pad as arrow keys:** stop the D-pad from pressing arrow keys, for apps that already read the controller's D-pad (otherwise each press arrives twice, e.g. in the Angel Studios app)
 - **Cursor always active** (switch *on*): keep the controller mouse on in the app's windows, fullscreen ones too, so you never have to tap Back + Start for it (for a fullscreen browser, YouTube or a media player). A tap of Back + Start still turns it off for the current window
+- **No sleep when inactive** (switch *on*): keep the screen, and so the TV, on while the app is open, even if it's in the background and nobody touches the controller (for Spotify or other music, which stops when the TV turns off). **Sleep** in the menu still turns everything off
 
-They're saved in config.json as `disableControllerMouse` / `disableGuideHome` / `cursorAlwaysActive` / `disableDpadArrows`, and apply to every window in front while that launched app is open, so emulators started by ES-DE are covered too.
+They're saved in config.json as `disableControllerMouse` / `disableGuideHome` / `cursorAlwaysActive` / `disableDpadArrows` / `noSleepWhenInactive`, and apply to every window in front while that launched app is open, so emulators started by ES-DE are covered too.
 
 | Mouse mode | |
 |---|---|

@@ -31,6 +31,9 @@ pub struct AppEntry {
     /// Don't turn the D-pad into arrow keys in mouse mode, for apps that read
     /// the controller's D-pad themselves (otherwise every press arrives twice).
     pub disable_dpad_arrows: bool,
+    /// Keep the display (and so the TV) on while this app is open, even with
+    /// no input, e.g. for Spotify, where the screen turning off cuts the sound.
+    pub no_sleep_when_inactive: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -39,6 +42,7 @@ pub struct Exceptions {
     pub no_guide_home: bool,
     pub always_mouse: bool,
     pub no_dpad_arrows: bool,
+    pub keep_awake: bool,
 }
 
 impl AppEntry {
@@ -48,6 +52,7 @@ impl AppEntry {
             no_guide_home: self.disable_guide_home,
             always_mouse: self.cursor_always_active,
             no_dpad_arrows: self.disable_dpad_arrows,
+            keep_awake: self.no_sleep_when_inactive,
         }
     }
 }

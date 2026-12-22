@@ -10,7 +10,7 @@ export const CONTROLS = [
       ["Up", "Focus the category row (Left / Right to pick, Down to return)"],
       ["A", "Launch / select"],
       ["B", "Back"],
-      ["X", "App options (icon, hero image, controller exceptions, move, remove)"],
+      ["X", "App options (icon, hero image, app settings, move, remove)"],
       ["Y / Start / Guide", "Open this menu"],
       ["LB / RB", "Previous / next category (in menus: jump a page)"],
       ["Left stick", "Move the mouse cursor (hold LT for precision)"],

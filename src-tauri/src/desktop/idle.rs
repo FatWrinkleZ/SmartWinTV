@@ -10,7 +10,8 @@
 //! - tracks whether the display is on, so the polling loops can slow down and
 //!   the web page can stop its gamepad loop while it is off,
 //! - wakes the display on a controller press, swallowing that press so it
-//!   doesn't also launch or click something.
+//!   doesn't also launch or click something,
+//! - keeps the display on while an app with "No sleep when inactive" is open.
 
 use super::sim;
 use std::ffi::c_void;
@@ -22,7 +23,7 @@ use tauri::{AppHandle, Emitter};
 use windows::Win32::Foundation::{HANDLE, LPARAM, WPARAM};
 use windows::Win32::System::Power::{
     PowerSettingRegisterNotification, SetThreadExecutionState, DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS,
-    ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, POWERBROADCAST_SETTING,
+    ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, POWERBROADCAST_SETTING,
 };
 use windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -90,6 +91,17 @@ fn set_display_off(off: bool) {
         let _ = app.emit_to("main", "display", serde_json::json!({ "on": !off }));
     }
     crate::tv::display_changed(!off);
+}
+
+/// Asks Windows to keep the display and the system on (`on`), or drops that
+/// request, the way video players do; the idle timeout doesn't count down while
+/// it's held. The request belongs to the calling thread, so always call this
+/// from the same long-lived thread (the session thread). An explicit display
+/// off (the launcher's Sleep) still works while it's held.
+pub fn set_keep_awake(on: bool) {
+    let flags = if on { ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS };
+    unsafe { SetThreadExecutionState(flags) };
+    crate::tv::log(if on { "Keeping the display on (No sleep when inactive)" } else { "Display may sleep again" });
 }
 
 /// Resets Windows' display and sleep idle timers, as real mouse or keyboard input would.
