@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { appVersion, call, expandVars, fileSrc, isTauri, loadPathVars, onEvent } from "./api.js";
+import { appVersion, call, expandVars, fileSrc, isLinux, isTauri, loadPathVars, onEvent } from "./api.js";
 import { initInput } from "./input.js";
 import { renderControls } from "./controls.js";
 
@@ -512,7 +512,7 @@ function openSystemMenu(focusId) {
   const items = [
     update,
     ...sessionItems,
-    { id: "scan", label: "Scan for installed apps", hint: "Start Menu shortcuts", action: openScan },
+    { id: "scan", label: "Scan for installed apps", hint: isLinux ? "Apps in your applications menu" : "Start Menu shortcuts", action: openScan },
     { id: "add-file", label: "Add an app from a file", hint: "Browse for a program or shortcut, starting in your user folder", action: openAddFromFile },
     { id: "reload", label: "Reload config", hint: "Re-reads config.json, e.g. after editing it by hand", action: reloadConfig },
     { id: "fullscreen", label: "Toggle fullscreen", hint: "F11", action: () => { closeOverlay(); toggleFullscreen(); } },
@@ -854,27 +854,36 @@ async function browseFiles(picker, dir, focusPath) {
   });
 }
 
+// Paths are case-insensitive on Windows, case-sensitive on Linux.
+const samePath = (a, b) => (isLinux ? a === b : a.toLowerCase() === b.toLowerCase());
+
 // Adds one program or shortcut picked in the file browser, starting in the
-// user's home folder (C:\Users\<name>).
+// user's home folder (C:\Users\<name> on Windows, $HOME on Linux).
 function openAddFromFile() {
-  const home = expandVars("%USERPROFILE%");
+  const home = expandVars(isLinux ? "%HOME%" : "%USERPROFILE%");
   browseFiles({
     title: "Add an app",
     images: false,
     back: () => openSystemMenu("add-file"),
-    empty: { label: "No folders or programs here", hint: "Programs and shortcuts: .exe, .lnk, .url, .bat, .cmd" },
+    empty: {
+      label: "No folders or programs here",
+      hint: isLinux
+        ? "Programs (files marked executable), .sh scripts, AppImages and .desktop entries"
+        : "Programs and shortcuts: .exe, .lnk, .url, .bat, .cmd",
+    },
     pick: (e) => {
-      if (state.config.apps.some((a) => expandVars(a.path).toLowerCase() === e.path.toLowerCase())) {
+      if (state.config.apps.some((a) => samePath(expandVars(a.path), e.path))) {
         return toast(`${e.name} is already on the home screen`, true);
       }
-      const name = e.name.replace(/\.(exe|lnk|url|bat|cmd)$/i, "");
+      // A .desktop entry is already listed under its app's name.
+      const name = e.name.replace(/\.(exe|lnk|url|bat|cmd|sh|appimage)$/i, "");
       state.config.apps.push({ name, path: e.path, icon: "", hero: "", category: "Programs", args: "" });
       save();
       closeOverlay();
       renderTiles();
       toast(`Added ${name} to Programs`);
     },
-  }, home === "%USERPROFILE%" ? "" : home, null);
+  }, home.startsWith("%") ? "" : home, null);
 }
 
 async function openScan() {

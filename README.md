@@ -88,6 +88,14 @@ The first `npm run app` compiles the Rust side, which takes a few minutes. Later
 
 **UI-only iteration:** `npm run dev` and open http://localhost:1420 in any browser. The frontend detects that it is not inside Tauri and uses mock apps (see `src/api.js`), so you can restyle without the Rust side.
 
+### Linux (early)
+
+The launcher also builds and runs on Linux, with the same `npm` commands (`npm run bundle` writes `.deb`, `.rpm` and `.AppImage` packages). First install Tauri's [Linux dependencies](https://v2.tauri.app/start/prerequisites/#linux) plus `libudev-dev` for the TV transmitter's serial port.
+
+What works: the home screen and menus, **Scan for installed apps** (it reads the `.desktop` entries of your applications menu, including Flatpak and Snap apps), **Add an app from a file** (starting in your home folder; programs marked executable, scripts, AppImages and `.desktop` entries), the file browser for icons and hero images, launching apps, and updates.
+
+Not on Linux yet: the controller mouse and on-screen keyboard, the Xbox button menu, screen-off handling with TV on/off, PC volume, and Shut down / Restart. To use the TV transmitter, add yourself to the `dialout` group (`sudo usermod -aG dialout $USER`, then log in again).
+
 ## Controls
 
 | Action        | Keyboard / remote        | Gamepad        |

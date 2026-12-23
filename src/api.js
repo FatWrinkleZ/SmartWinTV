@@ -6,6 +6,8 @@ import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 
 export const isTauri = "__TAURI_INTERNALS__" in window;
+/** Running on Linux (WebKitGTK) rather than Windows (WebView2). */
+export const isLinux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 
 const MOCK_KEY = "mock-config";
 const mockApps = [
