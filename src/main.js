@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { appVersion, call, expandVars, fileSrc, isLinux, isTauri, loadPathVars, onEvent } from "./api.js";
 import { initInput } from "./input.js";
 import { renderControls } from "./controls.js";
+import { play, preloadSounds, setSoundsOn } from "./sounds.js";
 
 const ALL = "All";
 const LAUNCH_COOLDOWN_MS = 3000;
@@ -75,6 +76,7 @@ async function save() {
 // `ms` is how long it stays up; 0 keeps it until the next toast (progress).
 let toastTimer;
 function toast(message, isError = false, ms = 2800) {
+  if (isError) play("error");
   el.toast.textContent = message;
   el.toast.classList.toggle("error", isError);
   el.toast.classList.add("show");
@@ -199,6 +201,7 @@ function renderAll() {
 
 function setCategory(i) {
   const n = tabs().length;
+  if (n > 1) play("select");
   state.cat = (i + n) % n;
   state.idx = 0;
   renderTabs();
@@ -208,7 +211,9 @@ function setCategory(i) {
 function setIndex(i) {
   const n = visibleApps().length;
   if (!n) return;
-  state.idx = Math.max(0, Math.min(n - 1, i));
+  const next = Math.max(0, Math.min(n - 1, i));
+  if (next !== state.idx) play("select");
+  state.idx = next;
   renderFocus();
 }
 
@@ -219,10 +224,12 @@ async function launch(app) {
     return toast(`${running.name} is still open. Close it first, or switch to it from the menu.`, true);
   }
   if (running) {
+    play("click");
     return call("session_focus").catch((e) => toast(String(e), true));
   }
   if (Date.now() - state.lastLaunch < LAUNCH_COOLDOWN_MS) return;
   state.lastLaunch = Date.now();
+  play("launch_app");
   toast(`Launching ${app.name}…`);
   try {
     await call("launch_app", { name: app.name, path: app.path, args: app.args || "" });
@@ -233,6 +240,7 @@ async function launch(app) {
 }
 
 function setZone(zone) {
+  if (zone !== state.zone) play("select");
   state.zone = zone;
   document.body.classList.toggle("zone-tabs", zone === "tabs");
 }
@@ -242,7 +250,7 @@ function handleHome(action) {
   switch (action) {
     case "prevTab": return setCategory(state.cat - 1);
     case "nextTab": return setCategory(state.cat + 1);
-    case "menu": return openSystemMenu();
+    case "menu": play("click"); return openSystemMenu();
   }
 
   if (state.zone === "tabs") {
@@ -259,7 +267,7 @@ function handleHome(action) {
     case "right": return setIndex(state.idx + 1);
     case "up": return setZone("tabs");
     case "accept": return launch(focusedApp());
-    case "options": return focusedApp() && openAppOptions(focusedApp());
+    case "options": return focusedApp() && (play("click"), openAppOptions(focusedApp()));
   }
 }
 
@@ -355,7 +363,9 @@ function renderSlider(item, i) {
 function setSlider(item, v) {
   const { min, max, value, onChange } = item.slider;
   const next = Math.min(max, Math.max(min, v));
-  if (next !== value) onChange(next);
+  if (next === value) return;
+  play("select");
+  onChange(next);
 }
 
 function renderOverlayFooter() {
@@ -387,6 +397,7 @@ function runPrimary() {
   const p = state.overlay?.primary;
   if (!p) return;
   if (p.enabled?.() === false) return toast(p.disabledMessage || "Nothing to do yet", true);
+  play("click");
   p.action();
 }
 
@@ -394,6 +405,9 @@ function activateOverlayItem() {
   const o = state.overlay;
   const item = o.items[o.idx];
   if (!item) return;
+  // Sliders and rows with nothing to do (e.g. "Loading…") are silent; a
+  // launch plays its own sound.
+  if ("checked" in item || (item.action && !item.slider)) play("click");
   if ("checked" in item) {
     item.checked = !item.checked;
     renderOverlay();
@@ -406,11 +420,11 @@ function handleOverlay(action) {
   const o = state.overlay;
   const n = o.items.length;
   switch (action) {
-    case "up": o.idx = (o.idx - 1 + n) % n; return renderOverlay();
-    case "down": o.idx = (o.idx + 1) % n; return renderOverlay();
+    case "up": return moveOverlay((o.idx - 1 + n) % n);
+    case "down": return moveOverlay((o.idx + 1) % n);
     // LB / RB (Q / E, PageUp / PageDown) jump a page in long lists.
-    case "prevTab": o.idx = Math.max(0, o.idx - PAGE); return renderOverlay();
-    case "nextTab": o.idx = Math.min(n - 1, o.idx + PAGE); return renderOverlay();
+    case "prevTab": return moveOverlay(Math.max(0, o.idx - PAGE));
+    case "nextTab": return moveOverlay(Math.min(n - 1, o.idx + PAGE));
     case "left": case "right": {
       const item = o.items[o.idx];
       if (item?.slider) setSlider(item, item.slider.value + (action === "left" ? -1 : 1));
@@ -419,8 +433,14 @@ function handleOverlay(action) {
     case "accept": return activateOverlayItem();
     case "menu": if (o.primary) return runPrimary();
     // falls through
-    case "back": return o.onBack ? o.onBack() : closeOverlay();
+    case "back": play("click"); return o.onBack ? o.onBack() : closeOverlay();
   }
+}
+
+function moveOverlay(idx) {
+  if (idx !== state.overlay.idx) play("select");
+  state.overlay.idx = idx;
+  renderOverlay();
 }
 
 function confirm(title, onYes, danger = true) {
@@ -631,6 +651,18 @@ function openSystemMenu(focusId) {
             },
           },
         }]),
+    {
+      id: "sounds",
+      label: `UI sounds: ${state.config.settings.uiSounds !== false ? "On" : "Off"}`,
+      hint: "Sounds for moving around, choosing, launching and closing apps",
+      action: () => {
+        const on = state.config.settings.uiSounds === false;
+        state.config.settings.uiSounds = on;
+        setSoundsOn(on);
+        save();
+        reopen("sounds")();
+      },
+    },
     {
       id: "tv",
       label: "Configure TV",
@@ -1023,6 +1055,8 @@ function closeModal() {
 }
 
 function handleModal(action) {
+  if (action === "up" || action === "down") play("select");
+  else if (action === "accept" || action === "back" || action === "menu") play("click");
   if (state.modal.tv) return handleTvSetup(action);
   if (state.modal.appSettings) return handleAppSettings(action);
   const step = el.modalBody.clientHeight * 0.4;
@@ -1311,6 +1345,7 @@ async function reloadConfig() {
     return toast(String(err), true);
   }
   state.config = config;
+  setSoundsOn(config.settings.uiSounds !== false);
   state.cat = Math.min(state.cat, tabs().length - 1);
   state.idx = Math.min(state.idx, Math.max(0, visibleApps().length - 1));
   closeOverlay();
@@ -1350,6 +1385,9 @@ async function start() {
     return;
   }
 
+  setSoundsOn(state.config.settings.uiSounds !== false);
+  preloadSounds();
+
   if (isTauri && !state.config.settings.fullscreen) {
     getCurrentWindow().setFullscreen(false);
   }
@@ -1358,6 +1396,7 @@ async function start() {
   // The controller's Guide button, seen by Rust while the launcher is in front.
   onEvent("guide", onGuide);
   onEvent("session", (session) => {
+    if (state.session && !session) play("close_app");
     state.session = session;
     renderSession();
     if (state.overlay?.title === "Menu") openSystemMenu(state.overlay.items[state.overlay.idx]?.id);

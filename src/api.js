@@ -30,7 +30,7 @@ const mock = {
     JSON.parse(localStorage.getItem(MOCK_KEY) || "null") ?? {
       apps: mockApps,
       categories: ["Games", "Media", "Programs", "Other"],
-      settings: { showClock: true, fullscreen: true, wallpaper: "", controllerMouse: true, mouseSpeed: 5, tvPort: "" },
+      settings: { showClock: true, fullscreen: true, wallpaper: "", controllerMouse: true, mouseSpeed: 5, tvPort: "", uiSounds: true },
     },
   save_config: ({ config }) => localStorage.setItem(MOCK_KEY, JSON.stringify(config)),
   reload_config: () => mock.get_config(),

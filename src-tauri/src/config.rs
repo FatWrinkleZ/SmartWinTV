@@ -78,6 +78,8 @@ pub struct Settings {
     /// COM port of the ESP32 IR transmitter that turns the TV on and off
     /// (see `tv`), e.g. "COM5"; empty = no TV control.
     pub tv_port: String,
+    /// Sounds for navigating the launcher and its Xbox button menu.
+    pub ui_sounds: bool,
 }
 
 impl Default for Settings {
@@ -89,6 +91,7 @@ impl Default for Settings {
             controller_mouse: true,
             mouse_speed: 5,
             tv_port: String::new(),
+            ui_sounds: true,
         }
     }
 }

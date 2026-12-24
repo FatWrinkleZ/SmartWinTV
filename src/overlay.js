@@ -3,6 +3,7 @@
 // layout and selection, and call back into Rust to type.
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
+import { play, preloadSounds } from "./sounds.js";
 
 // A key is a string (types itself) or { t: text } / { k: named key or mode }.
 // `w` is its width in key units; each row adds up to 10.
@@ -166,7 +167,16 @@ const guideAdjustEl = document.getElementById("guide-adjust");
 
 // Rust sends { items: [{ label, slider? }], idx } while the menu is open, null
 // to hide it. A slider is { value, max }: `max` segments, `value` of them lit.
+preloadSounds();
+
+// The previous menu, to tell opening / moving / closing apart for the sounds.
+let lastGuide = null;
+const sliderValue = (menu) => menu?.items[menu.idx]?.slider?.value;
+
 listen("guide-menu", ({ payload }) => {
+  if (!payload !== !lastGuide) play("click"); // opened, or closed (B, or an item chosen)
+  else if (payload && (payload.idx !== lastGuide.idx || sliderValue(payload) !== sliderValue(lastGuide))) play("select");
+  lastGuide = payload;
   guideEl.classList.toggle("visible", !!payload);
   if (!payload) return;
   guideItemsEl.replaceChildren(
