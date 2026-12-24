@@ -6,7 +6,9 @@ use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::System::Threading::{
+    AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Windows' own UI (Task View, Start, search, the lock screen, the touch
@@ -149,6 +151,31 @@ pub fn bring_to_front(raw: isize) {
             let _ = ShowWindow(h, SW_RESTORE);
         }
         let _ = SetForegroundWindow(h);
+    }
+}
+
+/// Makes a window the foreground window even while another program is in
+/// front (a plain SetForegroundWindow is refused then): attaching to the
+/// foreground thread's input for the call lifts that lock. Works on our
+/// non-activating overlay too; that style only stops clicks activating it.
+pub fn force_foreground(raw: isize) -> bool {
+    let h = hwnd(raw);
+    unsafe {
+        if IsIconic(h).as_bool() {
+            let _ = ShowWindow(h, SW_RESTORE);
+        }
+        let fg = GetForegroundWindow();
+        let fg_thread = if fg.0.is_null() { 0 } else { GetWindowThreadProcessId(fg, None) };
+        let me = GetCurrentThreadId();
+        let attach = fg_thread != 0 && fg_thread != me;
+        if attach {
+            let _ = AttachThreadInput(me, fg_thread, true);
+        }
+        let ok = SetForegroundWindow(h).as_bool();
+        if attach {
+            let _ = AttachThreadInput(me, fg_thread, false);
+        }
+        ok
     }
 }
 
