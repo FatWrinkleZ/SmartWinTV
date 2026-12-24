@@ -31,6 +31,9 @@ pub struct AppEntry {
     /// Don't turn the D-pad into arrow keys in mouse mode, for apps that read
     /// the controller's D-pad themselves (otherwise every press arrives twice).
     pub disable_dpad_arrows: bool,
+    /// Keep the display (and so the TV) on while this app is open, even with
+    /// no input, e.g. for Spotify, where the screen turning off cuts the sound.
+    pub no_sleep_when_inactive: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -39,6 +42,7 @@ pub struct Exceptions {
     pub no_guide_home: bool,
     pub always_mouse: bool,
     pub no_dpad_arrows: bool,
+    pub keep_awake: bool,
 }
 
 impl AppEntry {
@@ -48,6 +52,7 @@ impl AppEntry {
             no_guide_home: self.disable_guide_home,
             always_mouse: self.cursor_always_active,
             no_dpad_arrows: self.disable_dpad_arrows,
+            keep_awake: self.no_sleep_when_inactive,
         }
     }
 }
@@ -73,6 +78,8 @@ pub struct Settings {
     /// COM port of the ESP32 IR transmitter that turns the TV on and off
     /// (see `tv`), e.g. "COM5"; empty = no TV control.
     pub tv_port: String,
+    /// Sounds for navigating the launcher and its Xbox button menu.
+    pub ui_sounds: bool,
 }
 
 impl Default for Settings {
@@ -84,6 +91,7 @@ impl Default for Settings {
             controller_mouse: true,
             mouse_speed: 5,
             tv_port: String::new(),
+            ui_sounds: true,
         }
     }
 }
@@ -165,6 +173,26 @@ pub fn save_config(app: AppHandle, config: Config) -> Result<(), String> {
     // Exceptions edited while the app is open take effect right away.
     crate::desktop::session::refresh_exceptions(&config);
     Ok(())
+}
+
+/// Menu → Reload: re-reads config.json (e.g. after editing it by hand) and
+/// applies the settings the backend keeps. Unlike startup, a file with a
+/// mistake is an error rather than a fresh default config, so a typo can't
+/// lead to the file being overwritten on the next save.
+#[tauri::command]
+pub fn reload_config(app: AppHandle) -> Result<Config, String> {
+    let path = config_path(&app)?;
+    let config: Config = if path.exists() {
+        let text = fs::read_to_string(&path).map_err(|e| format!("Can't read config.json: {e}"))?;
+        serde_json::from_str(&text).map_err(|e| format!("config.json has a mistake: {e}"))?
+    } else {
+        Config::default()
+    };
+    crate::desktop::session::refresh_exceptions(&config);
+    crate::desktop::set_controller_mouse(config.settings.controller_mouse);
+    crate::desktop::set_mouse_speed(config.settings.mouse_speed);
+    crate::tv::use_port(&config.settings.tv_port);
+    Ok(config)
 }
 
 /// Merges apps from the original Python TvLauncher

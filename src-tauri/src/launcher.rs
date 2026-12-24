@@ -29,11 +29,18 @@ pub fn launch_app(app: AppHandle, name: String, path: String, args: String) -> R
     let expanded = crate::paths::expand(&path, &vars);
     let args = crate::paths::expand(&args, &vars);
     let target = Path::new(&expanded);
-    let is_exe = target
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+    let ext = target.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    // Programs: .exe on Windows; on Linux any file marked executable
+    // (binaries, scripts, AppImages), which are started the same way.
+    #[cfg(windows)]
+    let is_exe = ext == "exe";
+    #[cfg(not(windows))]
+    let is_exe = ext != "desktop" && is_executable(target);
 
-    if is_exe {
+    if !cfg!(windows) && ext == "desktop" {
+        #[cfg(not(windows))]
+        launch_desktop_entry(target)?;
+    } else if is_exe {
         let mut cmd = Command::new(target);
         cmd.args(split_args(&args));
         if let Some(dir) = target.parent() {
@@ -52,6 +59,28 @@ pub fn launch_app(app: AppHandle, name: String, path: String, args: String) -> R
         .unwrap_or_default();
     session::begin(&app, name, path, exceptions);
     Ok(())
+}
+
+#[cfg(not(windows))]
+fn is_executable(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// Starts a Linux `.desktop` entry the way the desktop environment would:
+/// `gio launch` takes the file itself; `gtk-launch` (older systems) takes its
+/// name and finds it in the usual applications folders.
+#[cfg(not(windows))]
+fn launch_desktop_entry(file: &Path) -> Result<(), String> {
+    if Command::new("gio").arg("launch").arg(file).spawn().is_ok() {
+        return Ok(());
+    }
+    let id = file.file_name().unwrap_or_default();
+    Command::new("gtk-launch")
+        .arg(id)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Could not start {}: neither gio nor gtk-launch is available ({e})", file.display()))
 }
 
 #[tauri::command]

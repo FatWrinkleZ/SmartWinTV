@@ -1,6 +1,6 @@
 [package]
 name = "smartwintv"
-version = "0.1.5"
+version = "0.2.0"
 description = "A custom 10-foot TV launcher for Windows"
 license = "MIT"
 edition = "2021"
@@ -21,9 +21,20 @@ serde_json = "1"
 walkdir = "2"
 serialport = { version = "4.10.1", default-features = false }
 tauri-plugin-updater = "2"
+# Transmitter firmware downloads. The same reqwest / rustls / ring setup as
+# tauri-plugin-updater, so nothing new is compiled for them.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+sha2 = "0.11"
+# Unpacking the esptool download: a zip on Windows, a .tar.gz on Linux.
+flate2 = "1"
 
-# Win32 APIs for the controller mouse / on-screen keyboard (same version Tauri uses).
+[target.'cfg(not(windows))'.dependencies]
+tar = "0.4"
+
 [target.'cfg(windows)'.dependencies]
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+# Win32 APIs for the controller mouse / on-screen keyboard (same version Tauri uses).
 windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
@@ -35,6 +46,7 @@ windows = { version = "0.62", features = [
   "Win32_System_Power",
   "Win32_System_SystemInformation",
   "Win32_System_SystemServices",
+  "Win32_System_Threading",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging",
 ] }

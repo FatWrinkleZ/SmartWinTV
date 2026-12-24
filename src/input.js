@@ -36,7 +36,7 @@ export function initInput(onAction, { onPadChange } = {}) {
   window.addEventListener("gamepaddisconnected", (e) => onPadChange?.(false, e.gamepad));
 
   const held = new Map(); // action -> next repeat timestamp
-  let paused = false;
+  const pausedBy = new Set(); // why the gamepad loop is stopped, e.g. "display", "focus"
   let frame = 0;
 
   function pressedActions() {
@@ -67,21 +67,26 @@ export function initInput(onAction, { onPadChange } = {}) {
     }
     for (const action of held.keys()) if (!active.has(action)) held.delete(action);
 
-    frame = paused ? 0 : requestAnimationFrame(poll);
+    frame = pausedBy.size ? 0 : requestAnimationFrame(poll);
   }
   frame = requestAnimationFrame(poll);
 
   return {
-    /** Stops the per-frame gamepad loop (e.g. while the display is off). */
-    pause() {
-      paused = true;
+    /**
+     * Stops the per-frame gamepad loop for `reason`: "display" while the
+     * display is off, "focus" while the window isn't focused (minimised or
+     * behind another app; the Gamepad API keeps reporting presses then).
+     */
+    pause(reason) {
+      pausedBy.add(reason);
       cancelAnimationFrame(frame);
       frame = 0;
     },
-    resume() {
-      if (!paused) return;
-      paused = false;
-      // Whatever is held now is the press that woke the screen: ignore it until released.
+    /** Lifts `reason`; the loop restarts once nothing else holds it. */
+    resume(reason) {
+      if (!pausedBy.delete(reason) || pausedBy.size) return;
+      // Whatever is held now is the press that woke the screen or brought the
+      // launcher back: ignore it until released.
       for (const action of pressedActions()) held.set(action, Infinity);
       frame = requestAnimationFrame(poll);
     },

@@ -11,6 +11,12 @@ pub fn set_controller_mouse(_enabled: bool) {}
 pub fn set_mouse_speed(_level: u8) {}
 
 #[tauri::command]
+pub fn show_desktop(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    app.get_webview_window("main").ok_or("No launcher window")?.minimize().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn osk_type(_text: String) {}
 
 #[tauri::command]

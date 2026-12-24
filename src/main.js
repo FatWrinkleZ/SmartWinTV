@@ -1,11 +1,14 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { appVersion, call, expandVars, fileSrc, isTauri, loadPathVars, onEvent } from "./api.js";
+import { appVersion, call, expandVars, fileSrc, isLinux, isTauri, loadPathVars, onEvent } from "./api.js";
 import { initInput } from "./input.js";
 import { renderControls } from "./controls.js";
+import { play, preloadSounds, setSoundsOn } from "./sounds.js";
 
 const ALL = "All";
 const LAUNCH_COOLDOWN_MS = 3000;
 const PAGE = 8; // overlay rows skipped by LB / RB
+const WAKE_GRACE_MS = 3000; // controller ignored after the display wakes (WAKE_GRACE in idle.rs)
+const FOCUS_GRACE_MS = 1000; // controller ignored after the launcher comes back to the front
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -30,8 +33,13 @@ const state = {
   volume: null,   // PC volume in percent; null until read, or when there are no speakers
   update: null,   // { version, notes } when a newer release is on GitHub
   checking: false, // "Check for updates" is waiting for GitHub
+  fwUpdate: null, // { installed, latest, port } when the TV transmitter has newer firmware
+  flashing: false, // the TV transmitter's firmware is being updated
+  // What the TV transmitter reported ({ port, state, problem, version, brands,
+  // brand } from tv_status), plus a brand picked but not sent to it yet.
+  tv: { status: null, loading: false, pendingBrand: null, savingBrand: false },
   version: "",    // this launcher's version
-  modal: null,    // { onClose, tv? } while the Controls or TV Setup pop-up is open
+  modal: null,    // { onClose, tv? } while the Controls or port picker pop-up is open
   lastLaunch: 0,
 };
 
@@ -65,13 +73,15 @@ async function save() {
   }
 }
 
+// `ms` is how long it stays up; 0 keeps it until the next toast (progress).
 let toastTimer;
-function toast(message, isError = false) {
+function toast(message, isError = false, ms = 2800) {
+  if (isError) play("error");
   el.toast.textContent = message;
   el.toast.classList.toggle("error", isError);
   el.toast.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.toast.classList.remove("show"), 2800);
+  if (ms) toastTimer = setTimeout(() => el.toast.classList.remove("show"), ms);
 }
 
 // ---------------------------------------------------------------- rendering
@@ -191,6 +201,7 @@ function renderAll() {
 
 function setCategory(i) {
   const n = tabs().length;
+  if (n > 1) play("select");
   state.cat = (i + n) % n;
   state.idx = 0;
   renderTabs();
@@ -200,7 +211,9 @@ function setCategory(i) {
 function setIndex(i) {
   const n = visibleApps().length;
   if (!n) return;
-  state.idx = Math.max(0, Math.min(n - 1, i));
+  const next = Math.max(0, Math.min(n - 1, i));
+  if (next !== state.idx) play("select");
+  state.idx = next;
   renderFocus();
 }
 
@@ -211,10 +224,12 @@ async function launch(app) {
     return toast(`${running.name} is still open. Close it first, or switch to it from the menu.`, true);
   }
   if (running) {
+    play("click");
     return call("session_focus").catch((e) => toast(String(e), true));
   }
   if (Date.now() - state.lastLaunch < LAUNCH_COOLDOWN_MS) return;
   state.lastLaunch = Date.now();
+  play("launch_app");
   toast(`Launching ${app.name}…`);
   try {
     await call("launch_app", { name: app.name, path: app.path, args: app.args || "" });
@@ -225,6 +240,7 @@ async function launch(app) {
 }
 
 function setZone(zone) {
+  if (zone !== state.zone) play("select");
   state.zone = zone;
   document.body.classList.toggle("zone-tabs", zone === "tabs");
 }
@@ -234,7 +250,7 @@ function handleHome(action) {
   switch (action) {
     case "prevTab": return setCategory(state.cat - 1);
     case "nextTab": return setCategory(state.cat + 1);
-    case "menu": return openSystemMenu();
+    case "menu": play("click"); return openSystemMenu();
   }
 
   if (state.zone === "tabs") {
@@ -251,7 +267,7 @@ function handleHome(action) {
     case "right": return setIndex(state.idx + 1);
     case "up": return setZone("tabs");
     case "accept": return launch(focusedApp());
-    case "options": return focusedApp() && openAppOptions(focusedApp());
+    case "options": return focusedApp() && (play("click"), openAppOptions(focusedApp()));
   }
 }
 
@@ -319,14 +335,21 @@ function renderOverlayPreview() {
 }
 
 // A row of segments; left/right (or a click on a segment) changes the value.
+// With `choices` (names for min..max) it picks one of them: only the chosen
+// segment is lit, with its name on it.
 function renderSlider(item, i) {
-  const { value, min, max } = item.slider;
+  const { value, min, max, choices } = item.slider;
   const bar = document.createElement("div");
-  bar.className = "slider";
+  bar.className = "slider" + (choices ? " choices" : "");
   // A slider from 0 has no segment for 0: nothing lit means 0.
-  for (let v = Math.max(min, 1); v <= max; v++) {
+  for (let v = choices ? min : Math.max(min, 1); v <= max; v++) {
     const seg = document.createElement("span");
-    seg.className = "seg" + (v <= value ? " on" : "") + (v === Math.round((min + max) / 2) ? " mid" : "");
+    if (choices) {
+      seg.className = "seg" + (v === value ? " on" : "");
+      seg.textContent = choices[v - min];
+    } else {
+      seg.className = "seg" + (v <= value ? " on" : "") + (v === Math.round((min + max) / 2) ? " mid" : "");
+    }
     seg.addEventListener("click", (e) => {
       e.stopPropagation();
       state.overlay.idx = i;
@@ -340,7 +363,9 @@ function renderSlider(item, i) {
 function setSlider(item, v) {
   const { min, max, value, onChange } = item.slider;
   const next = Math.min(max, Math.max(min, v));
-  if (next !== value) onChange(next);
+  if (next === value) return;
+  play("select");
+  onChange(next);
 }
 
 function renderOverlayFooter() {
@@ -372,6 +397,7 @@ function runPrimary() {
   const p = state.overlay?.primary;
   if (!p) return;
   if (p.enabled?.() === false) return toast(p.disabledMessage || "Nothing to do yet", true);
+  play("click");
   p.action();
 }
 
@@ -379,6 +405,9 @@ function activateOverlayItem() {
   const o = state.overlay;
   const item = o.items[o.idx];
   if (!item) return;
+  // Sliders and rows with nothing to do (e.g. "Loading…") are silent; a
+  // launch plays its own sound.
+  if ("checked" in item || (item.action && !item.slider)) play("click");
   if ("checked" in item) {
     item.checked = !item.checked;
     renderOverlay();
@@ -391,11 +420,11 @@ function handleOverlay(action) {
   const o = state.overlay;
   const n = o.items.length;
   switch (action) {
-    case "up": o.idx = (o.idx - 1 + n) % n; return renderOverlay();
-    case "down": o.idx = (o.idx + 1) % n; return renderOverlay();
+    case "up": return moveOverlay((o.idx - 1 + n) % n);
+    case "down": return moveOverlay((o.idx + 1) % n);
     // LB / RB (Q / E, PageUp / PageDown) jump a page in long lists.
-    case "prevTab": o.idx = Math.max(0, o.idx - PAGE); return renderOverlay();
-    case "nextTab": o.idx = Math.min(n - 1, o.idx + PAGE); return renderOverlay();
+    case "prevTab": return moveOverlay(Math.max(0, o.idx - PAGE));
+    case "nextTab": return moveOverlay(Math.min(n - 1, o.idx + PAGE));
     case "left": case "right": {
       const item = o.items[o.idx];
       if (item?.slider) setSlider(item, item.slider.value + (action === "left" ? -1 : 1));
@@ -404,8 +433,14 @@ function handleOverlay(action) {
     case "accept": return activateOverlayItem();
     case "menu": if (o.primary) return runPrimary();
     // falls through
-    case "back": return o.onBack ? o.onBack() : closeOverlay();
+    case "back": play("click"); return o.onBack ? o.onBack() : closeOverlay();
   }
+}
+
+function moveOverlay(idx) {
+  if (idx !== state.overlay.idx) play("select");
+  state.overlay.idx = idx;
+  renderOverlay();
 }
 
 function confirm(title, onYes, danger = true) {
@@ -416,34 +451,66 @@ function confirm(title, onYes, danger = true) {
   ], { onBack: back, idx: 1 });
 }
 
+// Checks GitHub for a newer launcher and, with a TV transmitter set up, newer
+// transmitter firmware (a board that reports no version gets it either way).
 async function checkForUpdates() {
   if (state.checking) return;
   state.checking = true;
-  // Keeps the focus where it is, in case the menu was scrolled meanwhile.
-  const redraw = () => {
-    const o = state.overlay;
-    if (o?.title === "Menu") openSystemMenu(o.items[o.idx]?.id ?? "update");
-  };
-  redraw();
-  try {
-    const update = await call("check_update");
-    if (update) {
-      state.update = update;
-      toast(`SmartWinTV ${update.version} is available`);
-    } else {
-      toast(`You're up to date (${state.version})`);
-    }
-  } catch (e) {
-    toast(String(e), true);
-  } finally {
-    state.checking = false;
-    redraw();
+  redrawMenu("update");
+  const firmware = state.config.settings.tvPort && !state.flashing ? call("check_firmware") : null;
+  const [app, fw] = await Promise.allSettled([call("check_update"), firmware]);
+  const notes = [];
+  let failed = false;
+  if (app.status === "fulfilled") {
+    if (app.value) state.update = app.value;
+    notes.push(app.value ? `SmartWinTV ${app.value.version} is available` : `SmartWinTV is up to date (${state.version})`);
+  } else {
+    notes.push(String(app.reason));
+    failed = true;
   }
+  if (fw.status === "fulfilled" && fw.value) {
+    const f = fw.value;
+    state.fwUpdate = f.available ? f : null;
+    if (f.available) notes.push(`TV transmitter firmware ${f.latest} is available`);
+    else notes.push(`TV transmitter is up to date (${f.installed})`);
+  } else if (fw.status === "rejected") {
+    notes.push(String(fw.reason));
+    failed = true;
+  }
+  state.checking = false;
+  toast(notes.join(" · "), failed, failed || state.fwUpdate ? 6000 : 2800);
+  redrawMenu("update");
+}
+
+// Redraws the menu if it is open, keeping the focus where it is (it may have
+// moved meanwhile); `fallback` is focused if the focused row is gone.
+function redrawMenu(fallback) {
+  const o = state.overlay;
+  if (o?.title === "Menu") openSystemMenu(o.items[o.idx]?.id ?? fallback);
 }
 
 function installUpdate() {
   toast("Downloading update…");
   call("install_update").catch((e) => toast(`Update failed: ${e}`, true));
+}
+
+// Flashes the newer firmware found by checkForUpdates; progress comes as
+// "firmware-progress" events.
+async function installFirmware() {
+  if (state.flashing) return;
+  state.flashing = true;
+  toast("Updating the TV transmitter…", false, 0);
+  try {
+    const status = await call("install_firmware");
+    state.tv.status = status;
+    state.fwUpdate = null;
+    toast(`TV transmitter updated to firmware ${status.version}`, false, 5000);
+  } catch (e) {
+    toast(`TV transmitter update failed: ${e}`, true, 10000);
+  } finally {
+    state.flashing = false;
+    redrawMenu("update");
+  }
 }
 
 // PC volume slider: each segment is 10%.
@@ -508,13 +575,26 @@ function openSystemMenu(focusId) {
         hint: `Installed: ${state.version}`,
         action: checkForUpdates,
       };
+  const fw = state.fwUpdate;
+  const firmwareItems = fw
+    ? [{
+        id: "fw-update",
+        label: state.flashing ? "Updating the TV transmitter…" : `Update TV transmitter to ${fw.latest}`,
+        hint: `Installed: ${fw.installed ?? "unknown or no firmware"}. Flashes the ESP32 on ${fw.port}; keep it plugged in`,
+        action: () =>
+          state.flashing
+            ? toast("The TV transmitter is already being updated", true)
+            : confirm(`Install firmware ${fw.latest} on the TV transmitter (${fw.port})? It takes about a minute.`, installFirmware, false),
+      }]
+    : [];
 
   const items = [
     update,
+    ...firmwareItems,
     ...sessionItems,
-    { id: "scan", label: "Scan for installed apps", hint: "Start Menu shortcuts", action: openScan },
+    { id: "scan", label: "Scan for installed apps", hint: isLinux ? "Apps in your applications menu" : "Start Menu shortcuts", action: openScan },
     { id: "add-file", label: "Add an app from a file", hint: "Browse for a program or shortcut, starting in your user folder", action: openAddFromFile },
-    //{ id: "import", label: "Import from TvLauncher", hint: "Copies apps from the Python launcher", action: importOld },
+    { id: "reload", label: "Reload config", hint: "Re-reads config.json, e.g. after editing it by hand", action: reloadConfig },
     { id: "fullscreen", label: "Toggle fullscreen", hint: "F11", action: () => { closeOverlay(); toggleFullscreen(); } },
     {
       id: "clock",
@@ -572,12 +652,22 @@ function openSystemMenu(focusId) {
           },
         }]),
     {
+      id: "sounds",
+      label: `UI sounds: ${state.config.settings.uiSounds !== false ? "On" : "Off"}`,
+      hint: "Sounds for moving around, choosing, launching and closing apps",
+      action: () => {
+        const on = state.config.settings.uiSounds === false;
+        state.config.settings.uiSounds = on;
+        setSoundsOn(on);
+        save();
+        reopen("sounds")();
+      },
+    },
+    {
       id: "tv",
-      label: "TV Setup",
-      hint: state.config.settings.tvPort
-        ? `IR transmitter on ${state.config.settings.tvPort} turns the TV on and off`
-        : "Turn the TV on and off with an ESP32 IR transmitter",
-      action: openTvSetup,
+      label: "Configure TV",
+      hint: tvMenuHint(),
+      action: () => openConfigureTv(),
     },
     { id: "controls", label: "Controls", hint: "Every button, in and out of the launcher", action: openControls },
     {
@@ -593,59 +683,8 @@ function openSystemMenu(focusId) {
   openOverlay("Menu", items, { idx: Math.max(0, items.findIndex((it) => it.id === focusId)) });
 }
 
-function openAppOptions(app, focusId) {
-  // Per-app exceptions; they apply while this app (and anything it opens) is in front.
-  const toggle = (id, key, label, offHint, onHint) => ({
-    id,
-    label: `${label}: ${app[key] ? "Off" : "On"}`,
-    hint: app[key] ? offHint : onHint,
-    action: () => {
-      app[key] = !app[key];
-      // No controller mouse at all overrides "always active".
-      if (key === "disableControllerMouse" && app[key]) app.cursorAlwaysActive = false;
-      save();
-      openAppOptions(app, id);
-    },
-  });
-  const exceptions = [
-    {
-      id: "always-cursor",
-      label: `Cursor always active: ${app.cursorAlwaysActive ? "On" : "Off"}`,
-      hint: app.cursorAlwaysActive
-        ? "The controller mouse stays on in this app, fullscreen too"
-        : "Off: fullscreen windows need Back + Start to turn the cursor on",
-      action: () => {
-        app.cursorAlwaysActive = !app.cursorAlwaysActive;
-        if (app.cursorAlwaysActive && app.disableControllerMouse) {
-          app.disableControllerMouse = false;
-          toast("Controller mouse turned back on for this app");
-        }
-        save();
-        openAppOptions(app, "always-cursor");
-      },
-    },
-    toggle(
-      "mouse",
-      "disableControllerMouse",
-      "Controller mouse",
-      "Never acts as a mouse/keyboard while this app is open",
-      "Acts as a mouse in its windows (turn off for apps with controller support)",
-    ),
-    toggle(
-      "dpad",
-      "disableDpadArrows",
-      "D-pad as arrow keys",
-      "The D-pad goes to the app untouched (no duplicate presses in apps with controller support)",
-      "The D-pad presses arrow keys in mouse mode (turn off if presses arrive twice)",
-    ),
-    toggle(
-      "guide",
-      "disableGuideHome",
-      "Home shortcuts",
-      "Xbox button and Back + Start go to the app, not home",
-      "Xbox button opens the home menu, hold Back + Start goes home (turn off for e.g. RetroArch)",
-    ),
-  ];
+// Opens on App settings unless `focusId` names another row (e.g. after a change).
+function openAppOptions(app, focusId = "settings") {
   const moves = state.config.categories
     .filter((c) => c !== app.category)
     .map((c) => ({
@@ -682,9 +721,13 @@ function openAppOptions(app, focusId) {
       : []),
   ];
   const items = [
+    {
+      id: "settings",
+      label: "App settings",
+      action: () => openAppSettings(app),
+    },
     ...imageItems("icon", "icon", "Cover image for the tile (portrait, 600×900 works best)"),
     ...imageItems("hero", "hero image", "Background while the tile is focused (16:9 works best)"),
-    ...exceptions,
     ...moves,
     {
       label: "Remove from launcher",
@@ -700,6 +743,121 @@ function openAppOptions(app, focusId) {
     },
   ];
   openOverlay(app.name, items, { idx: Math.max(0, items.findIndex((it) => it.id === focusId)) });
+}
+
+// ---------------------------------------------------------------- app settings pop-up
+
+// Per-app exceptions; they apply while this app (and anything it opens) is open.
+// Each row is checked when the feature is on; `key` is the config field and
+// `inverted` means the field stores "off" (e.g. disableControllerMouse).
+const APP_SETTINGS = [
+  {
+    key: "disableControllerMouse",
+    inverted: true,
+    label: "Controller mouse",
+    on: "Acts as a mouse in its windows (turn off for apps with controller support)",
+    off: "Never acts as a mouse/keyboard while this app is open",
+  },
+  {
+    key: "cursorAlwaysActive",
+    label: "Cursor always active",
+    on: "The controller mouse stays on in this app, fullscreen too",
+    off: "Fullscreen windows need Back + Start to turn the cursor on",
+  },
+  {
+    key: "disableDpadArrows",
+    inverted: true,
+    label: "D-pad as arrow keys",
+    on: "The D-pad presses arrow keys in mouse mode (turn off if presses arrive twice)",
+    off: "The D-pad goes to the app untouched (no duplicate presses in apps with controller support)",
+  },
+  {
+    key: "disableGuideHome",
+    inverted: true,
+    label: "Home shortcuts",
+    on: "Xbox button opens the home menu, hold Back + Start goes home (turn off for e.g. RetroArch)",
+    off: "Xbox button and Back + Start go to the app, not home",
+  },
+  {
+    key: "noSleepWhenInactive",
+    label: "No sleep when inactive",
+    on: "The screen and TV stay on while this app is open, e.g. for music",
+    off: "The screen and TV turn off after the usual idle time",
+  },
+];
+
+const settingOn = (app, s) => !!app[s.key] !== !!s.inverted;
+
+// One line for the X menu: the settings that differ from the defaults.
+function appSettingsSummary(app) {
+  const changed = APP_SETTINGS.filter((s) => !!app[s.key]).map((s) => `${s.label}: ${settingOn(app, s) ? "On" : "Off"}`);
+  return changed.length ? changed.join(" · ") : "Controller, Home button and sleep options for this app";
+}
+
+function openAppSettings(app) {
+  closeOverlay();
+  el.modalTitle.textContent = `${app.name} settings`;
+  el.modalBody.classList.add("app-settings");
+  el.modalOk.hidden = true;
+  el.modal.classList.remove("hidden");
+  state.modal = { appSettings: { app, idx: 0 }, onClose: () => openAppOptions(app, "settings") };
+  renderAppSettings();
+}
+
+function renderAppSettings() {
+  const { app, idx } = state.modal.appSettings;
+  const intro = document.createElement("p");
+  intro.className = "modal-intro";
+  intro.textContent = "These apply while this app, and anything it opens, is open.";
+
+  const list = document.createElement("ul");
+  list.className = "modal-list";
+  APP_SETTINGS.forEach((s, i) => {
+    const on = settingOn(app, s);
+    const li = document.createElement("li");
+    li.className = "menu-item checkable " + (on ? "checked" : "unchecked") + (i === idx ? " focused" : "");
+    li.textContent = s.label;
+    const hint = document.createElement("small");
+    hint.textContent = on ? s.on : s.off;
+    li.append(hint);
+    li.addEventListener("click", () => {
+      state.modal.appSettings.idx = i;
+      toggleAppSetting();
+    });
+    list.append(li);
+  });
+
+  const hints = document.createElement("div");
+  hints.className = "modal-hints";
+  hints.innerHTML = '<span><kbd class="btn-a">A</kbd>Turn on / off</span><span><kbd class="btn-b">B</kbd>Done</span>';
+
+  el.modalBody.replaceChildren(intro, list, hints);
+  list.children[idx]?.scrollIntoView({ block: "nearest" });
+}
+
+function toggleAppSetting() {
+  const { app, idx } = state.modal.appSettings;
+  const s = APP_SETTINGS[idx];
+  app[s.key] = !app[s.key];
+  // No controller mouse at all and "cursor always active" can't both hold.
+  if (s.key === "disableControllerMouse" && app.disableControllerMouse) app.cursorAlwaysActive = false;
+  if (s.key === "cursorAlwaysActive" && app.cursorAlwaysActive && app.disableControllerMouse) {
+    app.disableControllerMouse = false;
+    toast("Controller mouse turned back on for this app");
+  }
+  save();
+  renderAppSettings();
+}
+
+function handleAppSettings(action) {
+  const m = state.modal.appSettings;
+  const n = APP_SETTINGS.length;
+  switch (action) {
+    case "up": m.idx = (m.idx - 1 + n) % n; return renderAppSettings();
+    case "down": m.idx = (m.idx + 1) % n; return renderAppSettings();
+    case "accept": return toggleAppSetting();
+    case "back": case "menu": return closeModal();
+  }
 }
 
 // ---------------------------------------------------------------- image picker
@@ -786,27 +944,36 @@ async function browseFiles(picker, dir, focusPath) {
   });
 }
 
+// Paths are case-insensitive on Windows, case-sensitive on Linux.
+const samePath = (a, b) => (isLinux ? a === b : a.toLowerCase() === b.toLowerCase());
+
 // Adds one program or shortcut picked in the file browser, starting in the
-// user's home folder (C:\Users\<name>).
+// user's home folder (C:\Users\<name> on Windows, $HOME on Linux).
 function openAddFromFile() {
-  const home = expandVars("%USERPROFILE%");
+  const home = expandVars(isLinux ? "%HOME%" : "%USERPROFILE%");
   browseFiles({
     title: "Add an app",
     images: false,
     back: () => openSystemMenu("add-file"),
-    empty: { label: "No folders or programs here", hint: "Programs and shortcuts: .exe, .lnk, .url, .bat, .cmd" },
+    empty: {
+      label: "No folders or programs here",
+      hint: isLinux
+        ? "Programs (files marked executable), .sh scripts, AppImages and .desktop entries"
+        : "Programs and shortcuts: .exe, .lnk, .url, .bat, .cmd",
+    },
     pick: (e) => {
-      if (state.config.apps.some((a) => expandVars(a.path).toLowerCase() === e.path.toLowerCase())) {
+      if (state.config.apps.some((a) => samePath(expandVars(a.path), e.path))) {
         return toast(`${e.name} is already on the home screen`, true);
       }
-      const name = e.name.replace(/\.(exe|lnk|url|bat|cmd)$/i, "");
+      // A .desktop entry is already listed under its app's name.
+      const name = e.name.replace(/\.(exe|lnk|url|bat|cmd|sh|appimage)$/i, "");
       state.config.apps.push({ name, path: e.path, icon: "", hero: "", category: "Programs", args: "" });
       save();
       closeOverlay();
       renderTiles();
       toast(`Added ${name} to Programs`);
     },
-  }, home === "%USERPROFILE%" ? "" : home, null);
+  }, home.startsWith("%") ? "" : home, null);
 }
 
 async function openScan() {
@@ -882,13 +1049,16 @@ function closeModal() {
   const { onClose } = state.modal;
   state.modal = null;
   el.modal.classList.add("hidden");
-  el.modalBody.classList.remove("tv-setup");
+  el.modalBody.classList.remove("tv-setup", "app-settings");
   el.modalOk.hidden = false;
   onClose?.();
 }
 
 function handleModal(action) {
+  if (action === "up" || action === "down") play("select");
+  else if (action === "accept" || action === "back" || action === "menu") play("click");
   if (state.modal.tv) return handleTvSetup(action);
+  if (state.modal.appSettings) return handleAppSettings(action);
   const step = el.modalBody.clientHeight * 0.4;
   switch (action) {
     case "up": return el.modalBody.scrollBy({ top: -step, behavior: "smooth" });
@@ -897,16 +1067,157 @@ function handleModal(action) {
   }
 }
 
-// ---------------------------------------------------------------- TV setup pop-up
+// ---------------------------------------------------------------- Configure TV
 
-// Picks the COM port of the ESP32 IR transmitter that turns the TV on and off.
+// The ESP32 transmitter's firmware names its brands ("samsung lg sony").
+const BRAND_NAMES = { samsung: "Samsung", lg: "LG", sony: "Sony" };
+const brandName = (id) => BRAND_NAMES[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
+
+// The last status, if it is for the port in use.
+function tvStatus() {
+  const s = state.tv.status;
+  return s && s.port === (state.config.settings.tvPort || "") ? s : null;
+}
+
+function tvMenuHint() {
+  const port = state.config.settings.tvPort;
+  if (!port) return "Turn the TV on and off with an ESP32 IR transmitter";
+  const brand = tvStatus()?.brand;
+  return `IR transmitter on ${port} turns the ${brand ? brandName(brand) + " " : ""}TV on and off`;
+}
+
+// What is wrong with the transmitter, in words (for a status that isn't "ok").
+function tvProblem(s) {
+  switch (s.state) {
+    case "closed": return `${s.port} can't be opened (${s.problem})`;
+    case "silent": return `nothing answered on ${s.port}: no SmartWinTV firmware? Check for updates can install it`;
+    case "flashing": return "its firmware is being updated";
+    default: return s.problem || "it isn't answering";
+  }
+}
+
+// Menu → Configure TV: the transmitter's port, and the TV brand it sends codes for.
+function openConfigureTv(focusId = "port") {
+  const tv = state.tv;
+  const port = state.config.settings.tvPort || "";
+  const s = tvStatus();
+  if (port && !s && !tv.loading) refreshTvStatus(false);
+
+  let portHint;
+  if (!port) portHint = "No TV control: pick the ESP32's COM port";
+  else if (!s) portHint = "Checking the transmitter…";
+  else if (s.state !== "ok") portHint = tvProblem(s).replace(/^./, (c) => c.toUpperCase());
+  else portHint = s.version ? `Transmitter firmware ${s.version}` : "Old transmitter firmware: Check for updates can update it";
+
+  const brand = tv.pendingBrand ?? s?.brand;
+  let brandItem;
+  if (s?.brands.length) {
+    brandItem = {
+      id: "brand",
+      label: `TV brand: ${brand ? brandName(brand) : "?"}`,
+      hint: tv.savingBrand || tv.pendingBrand ? "Saving on the transmitter…" : "Saved on the transmitter itself",
+      slider: {
+        value: s.brands.indexOf(brand),
+        min: 0,
+        max: s.brands.length - 1,
+        choices: s.brands.map(brandName),
+        onChange: (v) => pickBrand(s.brands[v]),
+      },
+    };
+  } else {
+    const why = !port
+      ? "Pick the port first"
+      : !s
+        ? "Checking the transmitter…"
+        : s.state === "ok"
+          ? "This firmware has no brand choice: Check for updates can update it"
+          : "Needs the transmitter to answer";
+    brandItem = { id: "brand", label: "TV brand", hint: why, action: () => toast(why, true) };
+  }
+
+  const items = [
+    { id: "port", label: `Port: ${port || "None"}`, hint: portHint, action: openTvSetup },
+    brandItem,
+  ];
+  openOverlay("Configure TV", items, {
+    idx: Math.max(0, items.findIndex((it) => it.id === focusId)),
+    onBack: () => openSystemMenu("tv"),
+    primary: port
+      ? {
+          label: () => (tv.loading ? "Checking…" : "Check again"),
+          enabled: () => !tv.loading,
+          disabledMessage: "Still checking the transmitter",
+          action: () => refreshTvStatus(true),
+        }
+      : undefined,
+  });
+}
+
+function redrawConfigureTv() {
+  const o = state.overlay;
+  if (o?.title === "Configure TV") openConfigureTv(o.items[o.idx]?.id);
+}
+
+// Asks the TV thread what the board reported; `refresh` asks the board again.
+async function refreshTvStatus(refresh) {
+  const tv = state.tv;
+  if (tv.loading) return;
+  tv.loading = true;
+  redrawConfigureTv();
+  const port = state.config.settings.tvPort || "";
+  try {
+    tv.status = await call("tv_status", { refresh });
+  } catch (e) {
+    // A status anyway, so the page doesn't ask again in a loop.
+    tv.status = { port, state: "closed", problem: String(e), version: null, brands: [], brand: null };
+  } finally {
+    tv.loading = false;
+    redrawConfigureTv();
+  }
+}
+
+// Left / right on the brand row. Each "settv" writes the board's flash, so
+// the brand is sent once the scrolling stops.
+let brandTimer;
+function pickBrand(brand) {
+  if (state.flashing) return toast("Wait for the TV transmitter update to finish", true);
+  state.tv.pendingBrand = brand;
+  redrawConfigureTv();
+  clearTimeout(brandTimer);
+  brandTimer = setTimeout(saveBrand, 700);
+}
+
+async function saveBrand() {
+  const tv = state.tv;
+  const brand = tv.pendingBrand;
+  if (!brand) return;
+  if (tv.savingBrand) return void (brandTimer = setTimeout(saveBrand, 300));
+  if (brand === tv.status?.brand) {
+    tv.pendingBrand = null;
+    return redrawConfigureTv();
+  }
+  tv.savingBrand = true;
+  try {
+    tv.status = await call("set_tv_brand", { brand });
+    toast(`TV brand set to ${brandName(brand)}`);
+  } catch (e) {
+    toast(`Couldn't change the TV brand: ${e}`, true, 6000);
+  } finally {
+    tv.savingBrand = false;
+    if (tv.pendingBrand === brand) tv.pendingBrand = null;
+    redrawConfigureTv();
+  }
+}
+
+// Configure TV → Port: picks the COM port of the ESP32 IR transmitter.
 function openTvSetup() {
+  if (state.flashing) return toast("Wait for the TV transmitter update to finish", true);
   closeOverlay();
-  el.modalTitle.textContent = "TV Setup";
+  el.modalTitle.textContent = "Choose port";
   el.modalBody.classList.add("tv-setup");
   el.modalOk.hidden = true;
   el.modal.classList.remove("hidden");
-  state.modal = { tv: { ports: null, idx: 0, busy: false }, onClose: () => openSystemMenu("tv") };
+  state.modal = { tv: { ports: null, idx: 0, busy: false }, onClose: () => openConfigureTv("port") };
   refreshTvPorts();
 }
 
@@ -995,11 +1306,14 @@ async function chooseTvPort() {
   tv.busy = true;
   if (port) toast(`Checking ${port}…`);
   try {
-    const problem = await call("set_tv_port", { port });
+    const status = await call("set_tv_port", { port });
     state.config.settings.tvPort = port;
+    state.tv.status = status;
+    state.tv.pendingBrand = null;
+    if (state.fwUpdate?.port !== port) state.fwUpdate = null;
     if (!port) toast("TV control turned off");
-    else if (problem) toast(`Saved ${port}, but the transmitter didn't answer: ${problem}`, true);
-    else toast(`TV transmitter found on ${port}`);
+    else if (status.state === "ok") toast(`TV transmitter found on ${port}${status.brand ? ` (${brandName(status.brand)})` : ""}`);
+    else toast(`Saved ${port}, but ${tvProblem(status)}`, true, 6000);
     closeModal();
   } catch (err) {
     tv.busy = false;
@@ -1008,6 +1322,40 @@ async function chooseTvPort() {
 }
 
 // ---------------------------------------------------------------- startup
+
+// Xbox button in the launcher: on the home screen in fullscreen it minimises
+// the launcher to show the desktop (the Xbox button there opens a menu that
+// brings it back). With a menu or pop-up open, or in a window, it acts like
+// Start / Y as before.
+async function onGuide() {
+  const onHome = !state.overlay && !state.modal;
+  if (isTauri && onHome && (await getCurrentWindow().isFullscreen())) {
+    return call("show_desktop").catch((e) => toast(String(e), true));
+  }
+  onAction("menu");
+}
+
+// Menu → Reload: re-reads config.json (e.g. after editing it by hand) and
+// redraws the home screen. A file with a mistake is reported, not loaded.
+async function reloadConfig() {
+  let config;
+  try {
+    config = await call("reload_config");
+  } catch (err) {
+    return toast(String(err), true);
+  }
+  state.config = config;
+  setSoundsOn(config.settings.uiSounds !== false);
+  state.cat = Math.min(state.cat, tabs().length - 1);
+  state.idx = Math.min(state.idx, Math.max(0, visibleApps().length - 1));
+  closeOverlay();
+  renderAll();
+  if (isTauri) {
+    const win = getCurrentWindow();
+    if ((await win.isFullscreen()) !== config.settings.fullscreen) await win.setFullscreen(config.settings.fullscreen);
+  }
+  toast(`Reloaded config.json: ${config.apps.length} app${config.apps.length === 1 ? "" : "s"}`);
+}
 
 function onAction(action) {
   if (action === "fullscreen") return toggleFullscreen();
@@ -1037,14 +1385,18 @@ async function start() {
     return;
   }
 
+  setSoundsOn(state.config.settings.uiSounds !== false);
+  preloadSounds();
+
   if (isTauri && !state.config.settings.fullscreen) {
     getCurrentWindow().setFullscreen(false);
   }
 
   state.session = await call("get_session");
-  // The controller's Guide button, seen by Rust: opens the side menu, like Start.
-  onEvent("guide", () => onAction("menu"));
+  // The controller's Guide button, seen by Rust while the launcher is in front.
+  onEvent("guide", onGuide);
   onEvent("session", (session) => {
+    if (state.session && !session) play("close_app");
     state.session = session;
     renderSession();
     if (state.overlay?.title === "Menu") openSystemMenu(state.overlay.items[state.overlay.idx]?.id);
@@ -1058,6 +1410,7 @@ async function start() {
   };
   onEvent("update", announce);
   onEvent("update-progress", (percent) => toast(`Downloading update… ${percent}%`));
+  onEvent("firmware-progress", (message) => toast(message, false, 0));
   call("get_update").then((u) => u && !state.update && announce(u));
 
   renderAll();
@@ -1070,8 +1423,27 @@ async function start() {
     onPadChange: (connected, pad) =>
       toast(`${connected ? "Controller connected" : "Controller disconnected"}: ${pad.id.split("(")[0].trim()}`),
   });
-  // Sent by Rust when Windows turns the display off or on: no per-frame work while it's off.
-  onEvent("display", ({ on }) => (on ? input.resume() : input.pause()));
+  // Sent by Rust when Windows turns the display off or on: no per-frame work
+  // while it's off, and none for a moment after, while the TV turns on, so
+  // presses spammed to wake it can't open anything.
+  let wakeTimer;
+  onEvent("display", ({ on }) => {
+    clearTimeout(wakeTimer);
+    if (on) wakeTimer = setTimeout(() => input.resume("display"), WAKE_GRACE_MS);
+    else input.pause("display");
+  });
+  // No controller input while minimised (Xbox button on the home screen) or
+  // behind another app, so a press meant for the desktop can't launch a tile,
+  // and none for a moment after it comes back (from the desktop, or an app
+  // closed with its X), so extra presses of A can't launch one either.
+  if (isTauri) {
+    let focusTimer;
+    getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+      clearTimeout(focusTimer);
+      if (focused) focusTimer = setTimeout(() => input.resume("focus"), FOCUS_GRACE_MS);
+      else input.pause("focus");
+    });
+  }
 }
 
 start();

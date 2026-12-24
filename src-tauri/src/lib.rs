@@ -2,6 +2,7 @@ mod config;
 #[cfg_attr(not(windows), path = "desktop_stub.rs")]
 mod desktop;
 mod files;
+mod firmware;
 mod launcher;
 mod paths;
 mod scanner;
@@ -28,6 +29,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             config::get_config,
             config::save_config,
+            config::reload_config,
             config::import_tvlauncher_config,
             files::list_dir,
             files::media_dir,
@@ -37,6 +39,10 @@ pub fn run() {
             paths::get_path_vars,
             tv::list_com_ports,
             tv::set_tv_port,
+            tv::tv_status,
+            tv::set_tv_brand,
+            firmware::check_firmware,
+            firmware::install_firmware,
             volume::get_volume,
             volume::set_volume,
             updater::get_update,
@@ -44,6 +50,7 @@ pub fn run() {
             updater::install_update,
             desktop::set_controller_mouse,
             desktop::set_mouse_speed,
+            desktop::show_desktop,
             desktop::osk_type,
             desktop::osk_key,
             desktop::session::get_session,

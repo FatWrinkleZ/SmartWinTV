@@ -12,6 +12,7 @@
     "windows": [
       {
         "label": "main",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required",
         "title": "SmartWinTV",
         "width": 1280,
         "height": 720,
@@ -22,6 +23,7 @@
       },
       {
         "label": "overlay",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required",
         "url": "overlay.html",
         "title": "SmartWinTV Overlay",
         "visible": false,

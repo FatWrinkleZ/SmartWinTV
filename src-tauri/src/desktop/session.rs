@@ -150,21 +150,31 @@ fn step() -> Option<Change> {
 pub fn watch(app: AppHandle) {
     thread::Builder::new()
         .name("session".into())
-        .spawn(move || loop {
-            thread::sleep(if super::idle::display_off() { POLL_IDLE } else { POLL });
-            match step() {
-                Some(Change::Updated) => notify(&app),
-                Some(Change::Ended { go_home }) => {
-                    if go_home {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.unminimize();
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
-                    notify(&app);
+        .spawn(move || {
+            let mut keep_awake = false;
+            loop {
+                thread::sleep(if super::idle::display_off() { POLL_IDLE } else { POLL });
+                // "No sleep when inactive": held while that app is open, in front or
+                // not (e.g. Spotify playing behind the launcher).
+                let want = exceptions().is_some_and(|(_, e)| e.keep_awake);
+                if want != keep_awake {
+                    keep_awake = want;
+                    super::idle::set_keep_awake(want);
                 }
-                None => {}
+                match step() {
+                    Some(Change::Updated) => notify(&app),
+                    Some(Change::Ended { go_home }) => {
+                        if go_home {
+                            if let Some(w) = app.get_webview_window("main") {
+                                let _ = w.unminimize();
+                                let _ = w.show();
+                                let _ = w.set_focus();
+                            }
+                        }
+                        notify(&app);
+                    }
+                    None => {}
+                }
             }
         })
         .expect("failed to start session thread");

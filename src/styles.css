@@ -365,6 +365,17 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
 }
 .slider .seg.on { background: var(--accent); opacity: 1; }
 .slider .seg.mid { box-shadow: 0 0.35rem 0 -0.2rem currentColor; }
+/* A slider of named choices (the TV brand): the chosen one is lit. */
+.slider.choices .seg {
+  height: auto;
+  padding: 0.3rem 0.5rem;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  opacity: 1;
+}
+.slider.choices .seg.on { background: var(--accent); color: #0b0c12; }
 
 .menu-item.checkable { padding-left: 3rem; position: relative; }
 .menu-item.checkable::before {
@@ -534,6 +545,21 @@ kbd.btn-b { background: #d8434f; }
 .tv-empty { padding: 0.85rem 1rem; color: var(--text-dim); }
 
 .tv-hints { display: flex; justify-content: center; gap: 1.4rem; font-size: 0.95rem; color: var(--text-dim); }
+
+/* App settings pop-up: a list of on/off rows, laid out like TV Setup. */
+.modal-card:has(.app-settings) { width: min(38rem, 100%); }
+.modal-body.app-settings { display: flex; flex-direction: column; align-items: stretch; gap: 1.2rem; }
+.modal-intro { margin: 0; font-size: 1.05rem; line-height: 1.45; color: var(--text-dim); }
+.modal-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 55vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.modal-list .menu-item small { white-space: normal; }
+.modal-hints { display: flex; justify-content: center; gap: 1.4rem; font-size: 0.95rem; color: var(--text-dim); }
 
 /* ==========================================================================
    "App is open" indicator

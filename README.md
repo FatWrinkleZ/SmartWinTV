@@ -23,6 +23,7 @@ Your apps sit in one row of big cover tiles, grouped into categories (**All**, *
 - **D-pad** to move, **A** to launch, **LB / RB** to switch category
 - **Scan for installed apps** finds programs in your Start Menu, so there's no config file to write
 - **Add an app from a file** browses from your user folder for one program or shortcut (.exe, .lnk, .url, .bat, .cmd) the scan didn't find
+- **Reload config** re-reads config.json after you edit it by hand, without restarting the launcher. A file with a mistake is reported with its line and column instead of being loaded
 - **One app at a time:** the launcher keeps track of what you opened, shows an *OPEN* badge on it, and comes back to the front by itself when you close it
 
 ### Make it yours
@@ -36,7 +37,7 @@ Press **X** on any tile to open its options:
 - **Set icon / Change icon** opens a file browser inside the launcher, built for the controller, starting in `%LAUNCHER%\AppIcons`. Browse anywhere on the PC, see a preview of each image, and pick a cover with **A**. Portrait 600×900 art (like SteamGridDB's grids) fits the tiles best.
 - **Set hero image** works the same way, starting in `%LAUNCHER%\HeroImages`, and shows the image full screen behind the home screen while that app is focused. Wide 16:9 art fits best.
 - **Move to…** puts the app in another category
-- **Per-app exceptions** turn off the controller mouse or the home shortcuts for apps with their own controller support, such as ES-DE or RetroArch
+- **App settings** opens a pop-up of on/off switches for that app: the controller mouse and home shortcuts (for apps with their own controller support, such as ES-DE or RetroArch), and keeping the screen on (for music apps)
 - **Remove from launcher**
 
 ### A built-in keyboard for every app
@@ -63,11 +64,12 @@ Press **Y / Start** (or **S** on a keyboard) to open the system menu:
 - **Controller mouse** on or off
 - **Cursor sensitivity** from 1 to 9 on a slider
 - **PC volume** on a slider, in 10% steps
-- **TV Setup**: pick the COM port of an [ESP32 infrared transmitter](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller) plugged in by USB, and the launcher turns the TV on when the screen wakes or you press the Xbox button, and off when the screen turns off, so no HDMI-CEC adapter is needed
+- **UI sounds** on or off (the sounds are in `public/sounds/`; replace the files to change them)
+- **Configure TV**: pick the COM port of an [ESP32 infrared transmitter](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller) plugged in by USB, and your TV's brand (Samsung, LG or Sony), and the launcher turns the TV on when the screen wakes or you press the Xbox button, and off when the screen turns off, so no HDMI-CEC adapter is needed
 - **Sleep** turns the screen and TV off but keeps the PC awake, so any controller button wakes everything; **Restart** and **Shut down** work as usual
 - **Controls**, a full button reference inside the launcher
 
-Press the **Xbox button** in any app for a quick menu: **Go home**, **Close** the app, go back to it, or change the **PC volume** (◀ ▶). Holding **Back + Start** goes straight home.
+Press the **Xbox button** on the launcher's home screen to minimise it and use the desktop with the controller. Press it again on the desktop, or in any app, for a quick menu: **Go home**, **Close** the app (not on the desktop), go back, change the **PC volume** (◀ ▶), or **Sleep**. Holding **Back + Start** goes straight home.
 
 </td>
 </tr>
@@ -87,6 +89,14 @@ The first `npm run app` compiles the Rust side, which takes a few minutes. Later
 
 **UI-only iteration:** `npm run dev` and open http://localhost:1420 in any browser. The frontend detects that it is not inside Tauri and uses mock apps (see `src/api.js`), so you can restyle without the Rust side.
 
+### Linux (early)
+
+The launcher also builds and runs on Linux, with the same `npm` commands (`npm run bundle` writes `.deb`, `.rpm` and `.AppImage` packages). First install Tauri's [Linux dependencies](https://v2.tauri.app/start/prerequisites/#linux) plus `libudev-dev` for the TV transmitter's serial port.
+
+What works: the home screen and menus, **Scan for installed apps** (it reads the `.desktop` entries of your applications menu, including Flatpak and Snap apps), **Add an app from a file** (starting in your home folder; programs marked executable, scripts, AppImages and `.desktop` entries), the file browser for icons and hero images, launching apps, and updates.
+
+Not on Linux yet: the controller mouse and on-screen keyboard, the Xbox button menu, screen-off handling with TV on/off, PC volume, and Shut down / Restart. To use the TV transmitter, add yourself to the `dialout` group (`sudo usermod -aG dialout $USER`, then log in again).
+
 ## Controls
 
 | Action        | Keyboard / remote        | Gamepad        |
@@ -95,7 +105,7 @@ The first `npm run app` compiles the Rust side, which takes a few minutes. Later
 | Launch/select | Enter, Space             | A              |
 | Back / close  | Esc, Backspace           | B              |
 | App options   | X or C                   | X              |
-| System menu   | S                        | Y, Start or Guide (Xbox button) |
+| System menu   | S                        | Y or Start (Guide on the home screen minimises the launcher) |
 | Category row  | Up to focus the pills, Left / Right to pick, Down to return | same on D-pad |
 | Jump category (a page, in menus) | Q / E, PageUp / PageDown | LB / RB |
 | Fullscreen    | F11                      |                |
@@ -120,17 +130,18 @@ When the app in front is **not** the launcher and **not** fullscreen, the contro
 | Anywhere outside the launcher | |
 |---|---|
 | Tap `Back` + `Start` | Turn the controller mouse on/off for the current window (e.g. on for a fullscreen video, off for a windowed game) |
-| `Guide` (Xbox button) | Open the Guide menu over the app: Go home / Close the app / Back to it / PC volume (D-pad + `A`, ◀ ▶ on the volume, `B` or `Guide` to dismiss), unless the app opted out (see below) |
+| `Guide` (Xbox button) | Open the Guide menu over the app or the desktop: Go home / Close the app / Back to it / PC volume / Sleep (D-pad + `A`, ◀ ▶ on the volume, `B` or `Guide` to dismiss), unless the app opted out (see below; the desktop always has it) |
 | Hold `Back` + `Start` | Go straight back to the launcher, unless the app opted out |
 
-**Per-app exceptions:** press `X` on an app's tile in the launcher to switch these off for that app:
+**Per-app settings:** press `X` on an app's tile in the launcher, then **App settings**, to change these for that app:
 
 - **Controller mouse:** never act as a mouse/keyboard while the app is open (for ES-DE, RetroArch, Steam Big Picture, ...)
 - **Home shortcuts:** let the app use the Guide button and Back + Start itself
 - **D-pad as arrow keys:** stop the D-pad from pressing arrow keys, for apps that already read the controller's D-pad (otherwise each press arrives twice, e.g. in the Angel Studios app)
 - **Cursor always active** (switch *on*): keep the controller mouse on in the app's windows, fullscreen ones too, so you never have to tap Back + Start for it (for a fullscreen browser, YouTube or a media player). A tap of Back + Start still turns it off for the current window
+- **No sleep when inactive** (switch *on*): keep the screen, and so the TV, on while the app is open, even if it's in the background and nobody touches the controller (for Spotify or other music, which stops when the TV turns off). **Sleep** in the menu still turns everything off
 
-They're saved in config.json as `disableControllerMouse` / `disableGuideHome` / `cursorAlwaysActive` / `disableDpadArrows`, and apply to every window in front while that launched app is open, so emulators started by ES-DE are covered too.
+They're saved in config.json as `disableControllerMouse` / `disableGuideHome` / `cursorAlwaysActive` / `disableDpadArrows` / `noSleepWhenInactive`, and apply to every window in front while that launched app is open, so emulators started by ES-DE are covered too.
 
 | Mouse mode | |
 |---|---|
@@ -143,7 +154,7 @@ They're saved in config.json as `disableControllerMouse` / `disableGuideHome` / 
 | `L3` (click left stick) | Open on-screen keyboard |
 | D-pad | Arrow keys (unless switched off for the app) |
 | `LB` / `RB` | Previous / next tab |
-| `Back` | Browser back (Alt+Left) |
+| `Back` | Browser back (Alt+Left). On the desktop: Alt+Space, which opens [PowerToys Run](https://learn.microsoft.com/windows/powertoys/run) if it's installed |
 | `Start` | Windows Start menu |
 | `R3` | Task view (Win+Tab) |
 
@@ -167,7 +178,9 @@ Notes: if you also run JoyXOff/JoyToKey, close them to avoid double input. Typin
 
 ## TV power control
 
-PC graphics cards don't support HDMI-CEC, so the launcher turns the TV on and off with an ESP32 infrared transmitter instead: **[esp32-ir-tv-power-controller](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller)**. Plug it into the PC by USB, then pick its COM port in **Menu → TV Setup**. That's all the setup there is.
+PC graphics cards don't support HDMI-CEC, so the launcher turns the TV on and off with an ESP32 infrared transmitter instead: **[esp32-ir-tv-power-controller](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller)**. Plug it into the PC by USB, then in **Menu → Configure TV** pick its COM port under **Port** and your TV under **TV brand** (left / right to change it). The brand list comes from the transmitter's firmware, and the brand is saved on the transmitter itself.
+
+**Check for updates** also checks the transmitter's firmware against the [latest firmware release](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller/releases). If it's newer, or the board reports no version (older, other or no firmware), **Update TV transmitter to x.y.z** appears below the launcher's own update. That flashes the board over USB in about a minute, and the TV brand saved on it is kept. The first firmware update downloads Espressif's esptool (about 65 MB) into the launcher's data folder. If flashing fails, hold the board's **BOOT** button while you choose the update again.
 
 ## Updates
 
@@ -197,7 +210,8 @@ src-tauri/
   capabilities/       what the frontend may call
   src/config.rs       load/save config.json, import from the old TvLauncher
   src/launcher.rs     launching apps, sleep (screen + TV off)/restart/shutdown
-  src/tv.rs           TV on/off through the ESP32 IR transmitter (COM port), tv.log
+  src/tv.rs           TV on/off and brand through the ESP32 IR transmitter (COM port), tv.log
+  src/firmware.rs     transmitter firmware updates from GitHub (flashed with esptool)
   src/volume.rs       PC master volume (Core Audio)
   src/updater.rs      update checks + install from GitHub Releases
   src/scanner.rs      Start Menu scan for installed apps
