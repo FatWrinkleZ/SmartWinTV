@@ -16,6 +16,15 @@ const mockApps = [
   ["Firefox", "Programs"], ["File Explorer", "Programs"], ["Discord", "Other"],
 ].map(([name, category]) => ({ name, category, path: `C:\\Mock\\${name}.exe`, icon: "", args: "" }));
 
+// A transmitter with brand-aware firmware on any port but "".
+let mockTvPort = null;
+function mockTv(port) {
+  mockTvPort = port;
+  return port
+    ? { port, state: "ok", problem: null, version: "1.0.0", brands: ["samsung", "lg", "sony"], brand: localStorage.getItem("mock-tv-brand") ?? "samsung" }
+    : { port: "", state: "none", problem: null, version: null, brands: [], brand: null };
+}
+
 const mock = {
   get_config: () =>
     JSON.parse(localStorage.getItem(MOCK_KEY) || "null") ?? {
@@ -57,7 +66,12 @@ const mock = {
     { name: "COM3", description: "Silicon Labs CP210x USB to UART Bridge" },
     { name: "COM4", description: "Bluetooth" },
   ],
-  set_tv_port: ({ port }) => (console.info("[mock] TV port", port), null),
+  set_tv_port: ({ port }) => (console.info("[mock] TV port", port), mockTv(port)),
+  tv_status: () => new Promise((done) => setTimeout(() => done(mockTv(mockTvPort ?? mock.get_config().settings.tvPort)), 600)),
+  set_tv_brand: ({ brand }) => (localStorage.setItem("mock-tv-brand", brand), mockTv(mockTvPort ?? "COM3")),
+  check_firmware: () =>
+    new Promise((done) => setTimeout(() => done({ installed: "0.0.0-dev+b8d38e4", latest: "1.0.0", available: true, port: "COM3" }), 800)),
+  install_firmware: () => { throw "Firmware updates only work inside the Tauri app"; },
   get_session: () => null,
   session_focus: () => {},
   session_close: () => {},

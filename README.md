@@ -64,7 +64,7 @@ Press **Y / Start** (or **S** on a keyboard) to open the system menu:
 - **Controller mouse** on or off
 - **Cursor sensitivity** from 1 to 9 on a slider
 - **PC volume** on a slider, in 10% steps
-- **TV Setup**: pick the COM port of an [ESP32 infrared transmitter](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller) plugged in by USB, and the launcher turns the TV on when the screen wakes or you press the Xbox button, and off when the screen turns off, so no HDMI-CEC adapter is needed
+- **Configure TV**: pick the COM port of an [ESP32 infrared transmitter](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller) plugged in by USB, and your TV's brand (Samsung, LG or Sony), and the launcher turns the TV on when the screen wakes or you press the Xbox button, and off when the screen turns off, so no HDMI-CEC adapter is needed
 - **Sleep** turns the screen and TV off but keeps the PC awake, so any controller button wakes everything; **Restart** and **Shut down** work as usual
 - **Controls**, a full button reference inside the launcher
 
@@ -177,7 +177,9 @@ Notes: if you also run JoyXOff/JoyToKey, close them to avoid double input. Typin
 
 ## TV power control
 
-PC graphics cards don't support HDMI-CEC, so the launcher turns the TV on and off with an ESP32 infrared transmitter instead: **[esp32-ir-tv-power-controller](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller)**. Plug it into the PC by USB, then pick its COM port in **Menu → TV Setup**. That's all the setup there is.
+PC graphics cards don't support HDMI-CEC, so the launcher turns the TV on and off with an ESP32 infrared transmitter instead: **[esp32-ir-tv-power-controller](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller)**. Plug it into the PC by USB, then in **Menu → Configure TV** pick its COM port under **Port** and your TV under **TV brand** (left / right to change it). The brand list comes from the transmitter's firmware, and the brand is saved on the transmitter itself.
+
+**Check for updates** also checks the transmitter's firmware against the [latest firmware release](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller/releases). If it's newer, or the board reports no version (older, other or no firmware), **Update TV transmitter to x.y.z** appears below the launcher's own update. That flashes the board over USB in about a minute, and the TV brand saved on it is kept. The first firmware update downloads Espressif's esptool (about 65 MB) into the launcher's data folder. If flashing fails, hold the board's **BOOT** button while you choose the update again.
 
 ## Updates
 
@@ -207,7 +209,8 @@ src-tauri/
   capabilities/       what the frontend may call
   src/config.rs       load/save config.json, import from the old TvLauncher
   src/launcher.rs     launching apps, sleep (screen + TV off)/restart/shutdown
-  src/tv.rs           TV on/off through the ESP32 IR transmitter (COM port), tv.log
+  src/tv.rs           TV on/off and brand through the ESP32 IR transmitter (COM port), tv.log
+  src/firmware.rs     transmitter firmware updates from GitHub (flashed with esptool)
   src/volume.rs       PC master volume (Core Audio)
   src/updater.rs      update checks + install from GitHub Releases
   src/scanner.rs      Start Menu scan for installed apps

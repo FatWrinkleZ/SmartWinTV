@@ -30,8 +30,13 @@ const state = {
   volume: null,   // PC volume in percent; null until read, or when there are no speakers
   update: null,   // { version, notes } when a newer release is on GitHub
   checking: false, // "Check for updates" is waiting for GitHub
+  fwUpdate: null, // { installed, latest, port } when the TV transmitter has newer firmware
+  flashing: false, // the TV transmitter's firmware is being updated
+  // What the TV transmitter reported ({ port, state, problem, version, brands,
+  // brand } from tv_status), plus a brand picked but not sent to it yet.
+  tv: { status: null, loading: false, pendingBrand: null, savingBrand: false },
   version: "",    // this launcher's version
-  modal: null,    // { onClose, tv? } while the Controls or TV Setup pop-up is open
+  modal: null,    // { onClose, tv? } while the Controls or port picker pop-up is open
   lastLaunch: 0,
 };
 
@@ -65,13 +70,14 @@ async function save() {
   }
 }
 
+// `ms` is how long it stays up; 0 keeps it until the next toast (progress).
 let toastTimer;
-function toast(message, isError = false) {
+function toast(message, isError = false, ms = 2800) {
   el.toast.textContent = message;
   el.toast.classList.toggle("error", isError);
   el.toast.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.toast.classList.remove("show"), 2800);
+  if (ms) toastTimer = setTimeout(() => el.toast.classList.remove("show"), ms);
 }
 
 // ---------------------------------------------------------------- rendering
@@ -319,14 +325,21 @@ function renderOverlayPreview() {
 }
 
 // A row of segments; left/right (or a click on a segment) changes the value.
+// With `choices` (names for min..max) it picks one of them: only the chosen
+// segment is lit, with its name on it.
 function renderSlider(item, i) {
-  const { value, min, max } = item.slider;
+  const { value, min, max, choices } = item.slider;
   const bar = document.createElement("div");
-  bar.className = "slider";
+  bar.className = "slider" + (choices ? " choices" : "");
   // A slider from 0 has no segment for 0: nothing lit means 0.
-  for (let v = Math.max(min, 1); v <= max; v++) {
+  for (let v = choices ? min : Math.max(min, 1); v <= max; v++) {
     const seg = document.createElement("span");
-    seg.className = "seg" + (v <= value ? " on" : "") + (v === Math.round((min + max) / 2) ? " mid" : "");
+    if (choices) {
+      seg.className = "seg" + (v === value ? " on" : "");
+      seg.textContent = choices[v - min];
+    } else {
+      seg.className = "seg" + (v <= value ? " on" : "") + (v === Math.round((min + max) / 2) ? " mid" : "");
+    }
     seg.addEventListener("click", (e) => {
       e.stopPropagation();
       state.overlay.idx = i;
@@ -416,34 +429,66 @@ function confirm(title, onYes, danger = true) {
   ], { onBack: back, idx: 1 });
 }
 
+// Checks GitHub for a newer launcher and, with a TV transmitter set up, newer
+// transmitter firmware (a board that reports no version gets it either way).
 async function checkForUpdates() {
   if (state.checking) return;
   state.checking = true;
-  // Keeps the focus where it is, in case the menu was scrolled meanwhile.
-  const redraw = () => {
-    const o = state.overlay;
-    if (o?.title === "Menu") openSystemMenu(o.items[o.idx]?.id ?? "update");
-  };
-  redraw();
-  try {
-    const update = await call("check_update");
-    if (update) {
-      state.update = update;
-      toast(`SmartWinTV ${update.version} is available`);
-    } else {
-      toast(`You're up to date (${state.version})`);
-    }
-  } catch (e) {
-    toast(String(e), true);
-  } finally {
-    state.checking = false;
-    redraw();
+  redrawMenu("update");
+  const firmware = state.config.settings.tvPort && !state.flashing ? call("check_firmware") : null;
+  const [app, fw] = await Promise.allSettled([call("check_update"), firmware]);
+  const notes = [];
+  let failed = false;
+  if (app.status === "fulfilled") {
+    if (app.value) state.update = app.value;
+    notes.push(app.value ? `SmartWinTV ${app.value.version} is available` : `SmartWinTV is up to date (${state.version})`);
+  } else {
+    notes.push(String(app.reason));
+    failed = true;
   }
+  if (fw.status === "fulfilled" && fw.value) {
+    const f = fw.value;
+    state.fwUpdate = f.available ? f : null;
+    if (f.available) notes.push(`TV transmitter firmware ${f.latest} is available`);
+    else notes.push(`TV transmitter is up to date (${f.installed})`);
+  } else if (fw.status === "rejected") {
+    notes.push(String(fw.reason));
+    failed = true;
+  }
+  state.checking = false;
+  toast(notes.join(" · "), failed, failed || state.fwUpdate ? 6000 : 2800);
+  redrawMenu("update");
+}
+
+// Redraws the menu if it is open, keeping the focus where it is (it may have
+// moved meanwhile); `fallback` is focused if the focused row is gone.
+function redrawMenu(fallback) {
+  const o = state.overlay;
+  if (o?.title === "Menu") openSystemMenu(o.items[o.idx]?.id ?? fallback);
 }
 
 function installUpdate() {
   toast("Downloading update…");
   call("install_update").catch((e) => toast(`Update failed: ${e}`, true));
+}
+
+// Flashes the newer firmware found by checkForUpdates; progress comes as
+// "firmware-progress" events.
+async function installFirmware() {
+  if (state.flashing) return;
+  state.flashing = true;
+  toast("Updating the TV transmitter…", false, 0);
+  try {
+    const status = await call("install_firmware");
+    state.tv.status = status;
+    state.fwUpdate = null;
+    toast(`TV transmitter updated to firmware ${status.version}`, false, 5000);
+  } catch (e) {
+    toast(`TV transmitter update failed: ${e}`, true, 10000);
+  } finally {
+    state.flashing = false;
+    redrawMenu("update");
+  }
 }
 
 // PC volume slider: each segment is 10%.
@@ -508,9 +553,22 @@ function openSystemMenu(focusId) {
         hint: `Installed: ${state.version}`,
         action: checkForUpdates,
       };
+  const fw = state.fwUpdate;
+  const firmwareItems = fw
+    ? [{
+        id: "fw-update",
+        label: state.flashing ? "Updating the TV transmitter…" : `Update TV transmitter to ${fw.latest}`,
+        hint: `Installed: ${fw.installed ?? "unknown or no firmware"}. Flashes the ESP32 on ${fw.port}; keep it plugged in`,
+        action: () =>
+          state.flashing
+            ? toast("The TV transmitter is already being updated", true)
+            : confirm(`Install firmware ${fw.latest} on the TV transmitter (${fw.port})? It takes about a minute.`, installFirmware, false),
+      }]
+    : [];
 
   const items = [
     update,
+    ...firmwareItems,
     ...sessionItems,
     { id: "scan", label: "Scan for installed apps", hint: isLinux ? "Apps in your applications menu" : "Start Menu shortcuts", action: openScan },
     { id: "add-file", label: "Add an app from a file", hint: "Browse for a program or shortcut, starting in your user folder", action: openAddFromFile },
@@ -573,11 +631,9 @@ function openSystemMenu(focusId) {
         }]),
     {
       id: "tv",
-      label: "TV Setup",
-      hint: state.config.settings.tvPort
-        ? `IR transmitter on ${state.config.settings.tvPort} turns the TV on and off`
-        : "Turn the TV on and off with an ESP32 IR transmitter",
-      action: openTvSetup,
+      label: "Configure TV",
+      hint: tvMenuHint(),
+      action: () => openConfigureTv(),
     },
     { id: "controls", label: "Controls", hint: "Every button, in and out of the launcher", action: openControls },
     {
@@ -975,16 +1031,157 @@ function handleModal(action) {
   }
 }
 
-// ---------------------------------------------------------------- TV setup pop-up
+// ---------------------------------------------------------------- Configure TV
 
-// Picks the COM port of the ESP32 IR transmitter that turns the TV on and off.
+// The ESP32 transmitter's firmware names its brands ("samsung lg sony").
+const BRAND_NAMES = { samsung: "Samsung", lg: "LG", sony: "Sony" };
+const brandName = (id) => BRAND_NAMES[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
+
+// The last status, if it is for the port in use.
+function tvStatus() {
+  const s = state.tv.status;
+  return s && s.port === (state.config.settings.tvPort || "") ? s : null;
+}
+
+function tvMenuHint() {
+  const port = state.config.settings.tvPort;
+  if (!port) return "Turn the TV on and off with an ESP32 IR transmitter";
+  const brand = tvStatus()?.brand;
+  return `IR transmitter on ${port} turns the ${brand ? brandName(brand) + " " : ""}TV on and off`;
+}
+
+// What is wrong with the transmitter, in words (for a status that isn't "ok").
+function tvProblem(s) {
+  switch (s.state) {
+    case "closed": return `${s.port} can't be opened (${s.problem})`;
+    case "silent": return `nothing answered on ${s.port}: no SmartWinTV firmware? Check for updates can install it`;
+    case "flashing": return "its firmware is being updated";
+    default: return s.problem || "it isn't answering";
+  }
+}
+
+// Menu → Configure TV: the transmitter's port, and the TV brand it sends codes for.
+function openConfigureTv(focusId = "port") {
+  const tv = state.tv;
+  const port = state.config.settings.tvPort || "";
+  const s = tvStatus();
+  if (port && !s && !tv.loading) refreshTvStatus(false);
+
+  let portHint;
+  if (!port) portHint = "No TV control: pick the ESP32's COM port";
+  else if (!s) portHint = "Checking the transmitter…";
+  else if (s.state !== "ok") portHint = tvProblem(s).replace(/^./, (c) => c.toUpperCase());
+  else portHint = s.version ? `Transmitter firmware ${s.version}` : "Old transmitter firmware: Check for updates can update it";
+
+  const brand = tv.pendingBrand ?? s?.brand;
+  let brandItem;
+  if (s?.brands.length) {
+    brandItem = {
+      id: "brand",
+      label: `TV brand: ${brand ? brandName(brand) : "?"}`,
+      hint: tv.savingBrand || tv.pendingBrand ? "Saving on the transmitter…" : "Saved on the transmitter itself",
+      slider: {
+        value: s.brands.indexOf(brand),
+        min: 0,
+        max: s.brands.length - 1,
+        choices: s.brands.map(brandName),
+        onChange: (v) => pickBrand(s.brands[v]),
+      },
+    };
+  } else {
+    const why = !port
+      ? "Pick the port first"
+      : !s
+        ? "Checking the transmitter…"
+        : s.state === "ok"
+          ? "This firmware has no brand choice: Check for updates can update it"
+          : "Needs the transmitter to answer";
+    brandItem = { id: "brand", label: "TV brand", hint: why, action: () => toast(why, true) };
+  }
+
+  const items = [
+    { id: "port", label: `Port: ${port || "None"}`, hint: portHint, action: openTvSetup },
+    brandItem,
+  ];
+  openOverlay("Configure TV", items, {
+    idx: Math.max(0, items.findIndex((it) => it.id === focusId)),
+    onBack: () => openSystemMenu("tv"),
+    primary: port
+      ? {
+          label: () => (tv.loading ? "Checking…" : "Check again"),
+          enabled: () => !tv.loading,
+          disabledMessage: "Still checking the transmitter",
+          action: () => refreshTvStatus(true),
+        }
+      : undefined,
+  });
+}
+
+function redrawConfigureTv() {
+  const o = state.overlay;
+  if (o?.title === "Configure TV") openConfigureTv(o.items[o.idx]?.id);
+}
+
+// Asks the TV thread what the board reported; `refresh` asks the board again.
+async function refreshTvStatus(refresh) {
+  const tv = state.tv;
+  if (tv.loading) return;
+  tv.loading = true;
+  redrawConfigureTv();
+  const port = state.config.settings.tvPort || "";
+  try {
+    tv.status = await call("tv_status", { refresh });
+  } catch (e) {
+    // A status anyway, so the page doesn't ask again in a loop.
+    tv.status = { port, state: "closed", problem: String(e), version: null, brands: [], brand: null };
+  } finally {
+    tv.loading = false;
+    redrawConfigureTv();
+  }
+}
+
+// Left / right on the brand row. Each "settv" writes the board's flash, so
+// the brand is sent once the scrolling stops.
+let brandTimer;
+function pickBrand(brand) {
+  if (state.flashing) return toast("Wait for the TV transmitter update to finish", true);
+  state.tv.pendingBrand = brand;
+  redrawConfigureTv();
+  clearTimeout(brandTimer);
+  brandTimer = setTimeout(saveBrand, 700);
+}
+
+async function saveBrand() {
+  const tv = state.tv;
+  const brand = tv.pendingBrand;
+  if (!brand) return;
+  if (tv.savingBrand) return void (brandTimer = setTimeout(saveBrand, 300));
+  if (brand === tv.status?.brand) {
+    tv.pendingBrand = null;
+    return redrawConfigureTv();
+  }
+  tv.savingBrand = true;
+  try {
+    tv.status = await call("set_tv_brand", { brand });
+    toast(`TV brand set to ${brandName(brand)}`);
+  } catch (e) {
+    toast(`Couldn't change the TV brand: ${e}`, true, 6000);
+  } finally {
+    tv.savingBrand = false;
+    if (tv.pendingBrand === brand) tv.pendingBrand = null;
+    redrawConfigureTv();
+  }
+}
+
+// Configure TV → Port: picks the COM port of the ESP32 IR transmitter.
 function openTvSetup() {
+  if (state.flashing) return toast("Wait for the TV transmitter update to finish", true);
   closeOverlay();
-  el.modalTitle.textContent = "TV Setup";
+  el.modalTitle.textContent = "Choose port";
   el.modalBody.classList.add("tv-setup");
   el.modalOk.hidden = true;
   el.modal.classList.remove("hidden");
-  state.modal = { tv: { ports: null, idx: 0, busy: false }, onClose: () => openSystemMenu("tv") };
+  state.modal = { tv: { ports: null, idx: 0, busy: false }, onClose: () => openConfigureTv("port") };
   refreshTvPorts();
 }
 
@@ -1073,11 +1270,14 @@ async function chooseTvPort() {
   tv.busy = true;
   if (port) toast(`Checking ${port}…`);
   try {
-    const problem = await call("set_tv_port", { port });
+    const status = await call("set_tv_port", { port });
     state.config.settings.tvPort = port;
+    state.tv.status = status;
+    state.tv.pendingBrand = null;
+    if (state.fwUpdate?.port !== port) state.fwUpdate = null;
     if (!port) toast("TV control turned off");
-    else if (problem) toast(`Saved ${port}, but the transmitter didn't answer: ${problem}`, true);
-    else toast(`TV transmitter found on ${port}`);
+    else if (status.state === "ok") toast(`TV transmitter found on ${port}${status.brand ? ` (${brandName(status.brand)})` : ""}`);
+    else toast(`Saved ${port}, but ${tvProblem(status)}`, true, 6000);
     closeModal();
   } catch (err) {
     tv.busy = false;
@@ -1169,6 +1369,7 @@ async function start() {
   };
   onEvent("update", announce);
   onEvent("update-progress", (percent) => toast(`Downloading update… ${percent}%`));
+  onEvent("firmware-progress", (message) => toast(message, false, 0));
   call("get_update").then((u) => u && !state.update && announce(u));
 
   renderAll();

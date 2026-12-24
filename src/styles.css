@@ -365,6 +365,17 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
 }
 .slider .seg.on { background: var(--accent); opacity: 1; }
 .slider .seg.mid { box-shadow: 0 0.35rem 0 -0.2rem currentColor; }
+/* A slider of named choices (the TV brand): the chosen one is lit. */
+.slider.choices .seg {
+  height: auto;
+  padding: 0.3rem 0.5rem;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  opacity: 1;
+}
+.slider.choices .seg.on { background: var(--accent); color: #0b0c12; }
 
 .menu-item.checkable { padding-left: 3rem; position: relative; }
 .menu-item.checkable::before {

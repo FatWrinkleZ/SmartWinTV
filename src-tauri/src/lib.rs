@@ -2,6 +2,7 @@ mod config;
 #[cfg_attr(not(windows), path = "desktop_stub.rs")]
 mod desktop;
 mod files;
+mod firmware;
 mod launcher;
 mod paths;
 mod scanner;
@@ -38,6 +39,10 @@ pub fn run() {
             paths::get_path_vars,
             tv::list_com_ports,
             tv::set_tv_port,
+            tv::tv_status,
+            tv::set_tv_brand,
+            firmware::check_firmware,
+            firmware::install_firmware,
             volume::get_volume,
             volume::set_volume,
             updater::get_update,
