@@ -80,6 +80,9 @@ pub struct Settings {
     pub tv_port: String,
     /// Sounds for navigating the launcher and its Xbox button menu.
     pub ui_sounds: bool,
+    /// Text size of the menus and pop-ups: "small" (default), "medium" or
+    /// "large". The home screen keeps its size.
+    pub text_size: String,
 }
 
 impl Default for Settings {
@@ -92,6 +95,7 @@ impl Default for Settings {
             mouse_speed: 5,
             tv_port: String::new(),
             ui_sounds: true,
+            text_size: "small".into(),
         }
     }
 }

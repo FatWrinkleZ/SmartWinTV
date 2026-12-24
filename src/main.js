@@ -3,6 +3,7 @@ import { appVersion, call, expandVars, fileSrc, isLinux, isTauri, loadPathVars, 
 import { initInput } from "./input.js";
 import { renderControls } from "./controls.js";
 import { play, preloadSounds, setSoundsOn } from "./sounds.js";
+import { TEXT_SIZES, setTextSize } from "./textsize.js";
 
 const ALL = "All";
 const LAUNCH_COOLDOWN_MS = 3000;
@@ -661,6 +662,23 @@ function openSystemMenu(focusId) {
         setSoundsOn(on);
         save();
         reopen("sounds")();
+      },
+    },
+    {
+      id: "text-size",
+      label: "Text size",
+      hint: "Text in menus and pop-ups (the home screen stays the same)",
+      slider: {
+        value: Math.max(0, TEXT_SIZES.indexOf(state.config.settings.textSize)),
+        min: 0,
+        max: TEXT_SIZES.length - 1,
+        choices: ["Small", "Medium", "Large"],
+        onChange: (v) => {
+          state.config.settings.textSize = TEXT_SIZES[v];
+          setTextSize(TEXT_SIZES[v]);
+          save();
+          reopen("text-size")();
+        },
       },
     },
     {
@@ -1346,6 +1364,7 @@ async function reloadConfig() {
   }
   state.config = config;
   setSoundsOn(config.settings.uiSounds !== false);
+  setTextSize(config.settings.textSize);
   state.cat = Math.min(state.cat, tabs().length - 1);
   state.idx = Math.min(state.idx, Math.max(0, visibleApps().length - 1));
   closeOverlay();
@@ -1386,6 +1405,7 @@ async function start() {
   }
 
   setSoundsOn(state.config.settings.uiSounds !== false);
+  setTextSize(state.config.settings.textSize);
   preloadSounds();
 
   if (isTauri && !state.config.settings.fullscreen) {

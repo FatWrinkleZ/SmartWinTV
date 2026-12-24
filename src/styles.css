@@ -17,11 +17,15 @@
   --tile-gap: 1.4rem;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  /* Menu and pop-up text size (Settings > Text size); home screen unaffected. */
+  --text-scale: 1;
 
   /* 1rem = 16px at 1920px wide; scales linearly for 720p..4K. */
   font-size: calc(100vw / 120);
   color-scheme: dark;
 }
+:root[data-text-size="medium"] { --text-scale: 1.15; }
+:root[data-text-size="large"] { --text-scale: 1.3; }
 
 * { box-sizing: border-box; }
 
@@ -275,7 +279,8 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
 .overlay.hidden { opacity: 0; pointer-events: none; }
 
 .panel {
-  width: 30rem;
+  width: calc(30rem * var(--text-scale));
+  font-size: calc(1rem * var(--text-scale));
   max-height: calc(100vh - 6rem);
   min-height: 0;
   display: flex;
@@ -290,7 +295,7 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
 }
 .overlay.hidden .panel { transform: translateX(4rem); }
 
-.panel h2 { flex: none; margin: 0 0.8rem 1.2rem; font-size: 1.7rem; font-weight: 700; }
+.panel h2 { flex: none; margin: 0 0.8rem 1.2rem; font-size: calc(1.7rem * var(--text-scale)); font-weight: 700; }
 .panel h2:has(+ .panel-subtitle:not([hidden])) { margin-bottom: 0.3rem; }
 
 /* Current folder in the file browser. Never squeezed by a long list: only
@@ -298,7 +303,7 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
 .panel-subtitle {
   flex: none;
   margin: 0 0.8rem 1rem;
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--text-scale));
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -321,7 +326,7 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
 .panel-preview[hidden] { display: none; }
 .panel-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .panel-preview.empty img { display: none; }
-.panel-preview.empty::after { content: "No preview"; color: var(--text-dim); font-size: 0.9rem; }
+.panel-preview.empty::after { content: "No preview"; color: var(--text-dim); font-size: calc(0.9rem * var(--text-scale)); }
 
 .menu-list {
   flex: 1 1 auto;
@@ -344,12 +349,12 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
   gap: 0.15rem;
   padding: 0.85rem 1rem;
   border-radius: 0.8rem;
-  font-size: 1.15rem;
+  font-size: calc(1.15rem * var(--text-scale));
   font-weight: 500;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
-.menu-item small { font-size: 0.8rem; color: var(--text-dim); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-item small { font-size: calc(0.8rem * var(--text-scale)); color: var(--text-dim); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-item.focused { background: var(--text); color: #0b0c12; }
 .menu-item.focused small { color: rgba(11, 12, 18, 0.6); }
 .menu-item.danger.focused { background: var(--danger); color: #fff; }
@@ -370,7 +375,7 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
   height: auto;
   padding: 0.3rem 0.5rem;
   text-align: center;
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--text-scale));
   font-weight: 600;
   background: color-mix(in srgb, currentColor 14%, transparent);
   opacity: 1;
@@ -404,7 +409,7 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
   background: var(--surface);
   border: 1px solid var(--surface-hi);
   backdrop-filter: blur(1rem);
-  font-size: 1rem;
+  font-size: calc(1rem * var(--text-scale));
   opacity: 0;
   transform: translate(-50%, -1rem);
   transition: opacity 0.3s, transform 0.3s var(--ease);
@@ -427,7 +432,7 @@ body.zone-tabs .tile.focused .tile-label { opacity: 0; }
   padding-top: 1rem;
   border-top: 1px solid var(--surface-hi);
   color: var(--text-dim);
-  font-size: 0.95rem;
+  font-size: calc(0.95rem * var(--text-scale));
 }
 .panel-footer:empty { display: none; }
 .footer-hint { display: inline-flex; align-items: center; gap: 0.3rem; }
@@ -475,10 +480,11 @@ kbd.btn-b { background: #d8434f; }
   border: 1px solid var(--surface-hi);
   box-shadow: 0 2rem 6rem rgba(0, 0, 0, 0.6);
   transform: scale(1);
+  font-size: calc(1rem * var(--text-scale));
   transition: transform 0.35s var(--ease);
 }
 .modal.hidden .modal-card { transform: scale(0.96); }
-.modal-card h2 { margin: 0 0 1.4rem; font-size: 2rem; }
+.modal-card h2 { margin: 0 0 1.4rem; font-size: calc(2rem * var(--text-scale)); }
 
 .modal-body {
   flex: 1 1 auto;
@@ -494,19 +500,19 @@ kbd.btn-b { background: #d8434f; }
 
 .controls-section h3 {
   margin: 0 0 0.6rem;
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--text-scale));
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--accent);
 }
-.controls-section table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.controls-section table { width: 100%; border-collapse: collapse; font-size: calc(0.95rem * var(--text-scale)); }
 .controls-section td { padding: 0.42rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); vertical-align: middle; }
 .controls-section tr:last-child td { border-bottom: 0; }
 .controls-buttons { width: 1%; padding-right: 1rem !important; white-space: nowrap; color: var(--text-dim); }
 .controls-buttons kbd { margin: 0 0.1em; }
 
-.controls-note { margin: 0.7rem 0 0; font-size: 0.85rem; color: var(--text-dim); line-height: 1.4; }
+.controls-note { margin: 0.7rem 0 0; font-size: calc(0.85rem * var(--text-scale)); color: var(--text-dim); line-height: 1.4; }
 .controls-footer { grid-column: 1 / -1; margin: 0; padding-top: 1rem; border-top: 1px solid var(--surface-hi); }
 
 .modal-actions { display: flex; justify-content: flex-end; padding-top: 1.4rem; }
@@ -518,7 +524,7 @@ kbd.btn-b { background: #d8434f; }
   border-radius: 999px;
   background: var(--text);
   color: #0b0c12;
-  font-size: 1.1rem;
+  font-size: calc(1.1rem * var(--text-scale));
   font-weight: 700;
   box-shadow: 0 0 1.6rem color-mix(in srgb, var(--accent) 55%, transparent);
 }
@@ -526,14 +532,14 @@ kbd.btn-b { background: #d8434f; }
 /* ==========================================================================
    TV Setup pop-up (reuses .modal)
    ========================================================================== */
-.modal-card:has(.tv-setup) { width: min(34rem, 100%); }
+.modal-card:has(.tv-setup) { width: min(calc(34rem * var(--text-scale)), 100%); }
 .modal-body.tv-setup {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 1.2rem;
 }
-.tv-intro { margin: 0; font-size: 1.05rem; line-height: 1.45; color: var(--text-dim); }
+.tv-intro { margin: 0; font-size: calc(1.05rem * var(--text-scale)); line-height: 1.45; color: var(--text-dim); }
 .tv-ports {
   margin: 0;
   padding: 0;
@@ -544,12 +550,12 @@ kbd.btn-b { background: #d8434f; }
 }
 .tv-empty { padding: 0.85rem 1rem; color: var(--text-dim); }
 
-.tv-hints { display: flex; justify-content: center; gap: 1.4rem; font-size: 0.95rem; color: var(--text-dim); }
+.tv-hints { display: flex; justify-content: center; gap: 1.4rem; font-size: calc(0.95rem * var(--text-scale)); color: var(--text-dim); }
 
 /* App settings pop-up: a list of on/off rows, laid out like TV Setup. */
-.modal-card:has(.app-settings) { width: min(38rem, 100%); }
+.modal-card:has(.app-settings) { width: min(calc(38rem * var(--text-scale)), 100%); }
 .modal-body.app-settings { display: flex; flex-direction: column; align-items: stretch; gap: 1.2rem; }
-.modal-intro { margin: 0; font-size: 1.05rem; line-height: 1.45; color: var(--text-dim); }
+.modal-intro { margin: 0; font-size: calc(1.05rem * var(--text-scale)); line-height: 1.45; color: var(--text-dim); }
 .modal-list {
   margin: 0;
   padding: 0;
@@ -559,7 +565,7 @@ kbd.btn-b { background: #d8434f; }
   scrollbar-width: thin;
 }
 .modal-list .menu-item small { white-space: normal; }
-.modal-hints { display: flex; justify-content: center; gap: 1.4rem; font-size: 0.95rem; color: var(--text-dim); }
+.modal-hints { display: flex; justify-content: center; gap: 1.4rem; font-size: calc(0.95rem * var(--text-scale)); color: var(--text-dim); }
 
 /* ==========================================================================
    "App is open" indicator
