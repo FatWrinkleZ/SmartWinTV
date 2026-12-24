@@ -4,6 +4,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { play, preloadSounds } from "./sounds.js";
+import { applyStoredTextSize } from "./textsize.js";
 
 // A key is a string (types itself) or { t: text } / { k: named key or mode }.
 // `w` is its width in key units; each row adds up to 10.
@@ -177,6 +178,7 @@ listen("guide-menu", ({ payload }) => {
   if (!payload !== !lastGuide) play("click"); // opened, or closed (B, or an item chosen)
   else if (payload && (payload.idx !== lastGuide.idx || sliderValue(payload) !== sliderValue(lastGuide))) play("select");
   lastGuide = payload;
+  applyStoredTextSize(); // the launcher may have changed it since
   guideEl.classList.toggle("visible", !!payload);
   if (!payload) return;
   guideItemsEl.replaceChildren(

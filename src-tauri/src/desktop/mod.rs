@@ -41,6 +41,9 @@ const HOME_HOLD: Duration = Duration::from_millis(800);
 const REPEAT_DELAY: Duration = Duration::from_millis(400);
 const REPEAT_RATE: Duration = Duration::from_millis(70);
 const TOAST_FOR: Duration = Duration::from_millis(2200);
+/// Longest wait, after the Guide menu closes, for the buttons to be released
+/// before the app gets the focus back.
+const FOCUS_BACK_WAIT: Duration = Duration::from_millis(1500);
 
 const TRIGGER_THRESHOLD: u8 = 40;
 const LEFT_DEADZONE: f32 = 0.24;
@@ -142,6 +145,14 @@ struct Desktop {
     /// doesn't also click in the app underneath.
     swallow: u32,
     guide_menu: Option<GuideMenu>,
+    /// The app window the Guide menu took the focus from, so the app stops
+    /// reading the controller meanwhile (Chromium / Electron apps such as
+    /// VacuumTube, and many games, only read it while focused).
+    guide_return: Option<isize>,
+    /// After the menu closes: give the focus back to this window once every
+    /// button is released (or at the deadline), so the press that closed the
+    /// menu doesn't reach the app as a fresh press.
+    restore_focus: Option<(isize, Instant)>,
     overlay: Option<isize>,
     prev: u32,
     combo_start: Option<Instant>,
@@ -171,6 +182,8 @@ impl Desktop {
             app,
             swallow: 0,
             guide_menu: None,
+            guide_return: None,
+            restore_focus: None,
             overlay,
             prev: 0,
             combo_start: None,
@@ -198,7 +211,10 @@ impl Desktop {
         let pressed = cur & !self.prev;
         let released = !cur & self.prev;
 
-        if now - self.fg_checked >= FOREGROUND_EVERY {
+        // While the Guide menu holds the focus the overlay is in front; keep
+        // treating the app underneath as the foreground window.
+        let holding_focus = self.guide_menu.is_some() || self.restore_focus.is_some();
+        if !holding_focus && now - self.fg_checked >= FOREGROUND_EVERY {
             self.fg_checked = now;
             let fg = win::foreground().unwrap_or_else(win::Foreground::desktop);
             if fg.hwnd != self.fg.hwnd {
@@ -206,6 +222,19 @@ impl Desktop {
             }
             self.fg = fg;
             self.exceptions = session::exceptions();
+        }
+
+        if let Some((h, deadline)) = self.restore_focus {
+            if raw != 0 && now < deadline {
+                self.release_all();
+                self.finish_tick(cur, now);
+                return;
+            }
+            self.restore_focus = None;
+            if win::window_alive(h) {
+                win::force_foreground(h);
+            }
+            self.fg_checked = now - FOREGROUND_EVERY; // re-read it next tick
         }
 
         self.handle_combos(cur, pressed, now);
@@ -349,11 +378,22 @@ impl Desktop {
         self.guide_menu = Some(GuideMenu { items, idx: 0 });
         self.repeat = [None; 8];
         self.emit_guide_menu();
+        // Take the focus from the app, so it stops reading the controller.
+        if let Some(overlay) = self.overlay.filter(|_| !self.fg.shell && self.fg.hwnd != 0) {
+            win::show_overlay(overlay, self.fg.hwnd);
+            self.overlay_shown = true;
+            if win::force_foreground(overlay) {
+                self.guide_return = Some(self.fg.hwnd);
+            }
+        }
     }
 
     /// Hides the menu; buttons held right now are ignored until released.
     fn close_guide_menu(&mut self, held: u32) {
         self.guide_menu = None;
+        if let Some(h) = self.guide_return.take() {
+            self.restore_focus = Some((h, Instant::now() + FOCUS_BACK_WAIT));
+        }
         self.swallow |= held;
         self.repeat = [None; 8];
         let _ = self.app.emit_to("overlay", "guide-menu", serde_json::Value::Null);
@@ -414,6 +454,9 @@ impl Desktop {
         let Some(item) = self.guide_menu.as_ref().map(|m| m.items[m.idx].0) else { return };
         if item == GuideItem::Volume {
             return; // A does nothing on the slider; the menu stays open
+        }
+        if item == GuideItem::Home {
+            self.guide_return = None; // the launcher takes the focus instead
         }
         self.close_guide_menu(cur);
         match item {
@@ -625,7 +668,7 @@ impl Desktop {
     }
 
     fn update_overlay(&mut self, now: Instant) {
-        let needed = self.osk || self.guide_menu.is_some() || self.toast_until.is_some_and(|t| now < t);
+        let needed = self.osk || self.guide_menu.is_some() || self.restore_focus.is_some() || self.toast_until.is_some_and(|t| now < t);
         if needed == self.overlay_shown {
             return;
         }

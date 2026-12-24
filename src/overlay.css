@@ -9,6 +9,8 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   font-size: calc(100vw / 120);
+  /* Xbox button menu text size: set with Settings > Text size in the launcher. */
+  --text-scale: 1;
 }
 
 html, body {
@@ -124,11 +126,14 @@ kbd.btn-y { background: #d9a21b; color: #111; }
 }
 
 /* ------------------------------------------------------------ Guide menu */
+:root[data-text-size="medium"] { --text-scale: 1.15; }
+:root[data-text-size="large"] { --text-scale: 1.3; }
+
 .guide {
   position: fixed;
   top: 50%;
   left: 50%;
-  width: 26rem;
+  width: calc(26rem * var(--text-scale));
   padding: 1.8rem 1.4rem 1.2rem;
   border-radius: 1.6rem;
   background: var(--panel);
@@ -141,13 +146,13 @@ kbd.btn-y { background: #d9a21b; color: #111; }
 }
 .guide.visible { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
-.guide-title { margin: 0 0.8rem 1rem; font-size: 1.5rem; font-weight: 700; }
+.guide-title { margin: 0 0.8rem 1rem; font-size: calc(1.5rem * var(--text-scale)); font-weight: 700; }
 
 .guide-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
 .guide-items li {
   padding: 0.85rem 1rem;
   border-radius: 0.8rem;
-  font-size: 1.2rem;
+  font-size: calc(1.2rem * var(--text-scale));
   font-weight: 500;
   transition: background 0.12s, color 0.12s;
 }
@@ -170,6 +175,6 @@ kbd.btn-y { background: #d9a21b; color: #111; }
   margin: 1.2rem 0.8rem 0;
   padding-top: 0.9rem;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 0.95rem;
+  font-size: calc(0.95rem * var(--text-scale));
   color: var(--text-dim);
 }
