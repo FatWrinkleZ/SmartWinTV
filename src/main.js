@@ -6,6 +6,8 @@ import { renderControls } from "./controls.js";
 const ALL = "All";
 const LAUNCH_COOLDOWN_MS = 3000;
 const PAGE = 8; // overlay rows skipped by LB / RB
+const WAKE_GRACE_MS = 3000; // controller ignored after the display wakes (WAKE_GRACE in idle.rs)
+const FOCUS_GRACE_MS = 1000; // controller ignored after the launcher comes back to the front
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -1382,12 +1384,26 @@ async function start() {
     onPadChange: (connected, pad) =>
       toast(`${connected ? "Controller connected" : "Controller disconnected"}: ${pad.id.split("(")[0].trim()}`),
   });
-  // Sent by Rust when Windows turns the display off or on: no per-frame work while it's off.
-  onEvent("display", ({ on }) => (on ? input.resume("display") : input.pause("display")));
+  // Sent by Rust when Windows turns the display off or on: no per-frame work
+  // while it's off, and none for a moment after, while the TV turns on, so
+  // presses spammed to wake it can't open anything.
+  let wakeTimer;
+  onEvent("display", ({ on }) => {
+    clearTimeout(wakeTimer);
+    if (on) wakeTimer = setTimeout(() => input.resume("display"), WAKE_GRACE_MS);
+    else input.pause("display");
+  });
   // No controller input while minimised (Xbox button on the home screen) or
-  // behind another app, so a press meant for the desktop can't launch a tile.
+  // behind another app, so a press meant for the desktop can't launch a tile,
+  // and none for a moment after it comes back (from the desktop, or an app
+  // closed with its X), so extra presses of A can't launch one either.
   if (isTauri) {
-    getCurrentWindow().onFocusChanged(({ payload: focused }) => (focused ? input.resume("focus") : input.pause("focus")));
+    let focusTimer;
+    getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+      clearTimeout(focusTimer);
+      if (focused) focusTimer = setTimeout(() => input.resume("focus"), FOCUS_GRACE_MS);
+      else input.pause("focus");
+    });
   }
 }
 

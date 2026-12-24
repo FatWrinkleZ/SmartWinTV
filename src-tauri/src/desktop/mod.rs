@@ -506,7 +506,12 @@ impl Desktop {
             }
         }
         if self.tapped(released, xinput::START) {
-            sim::tap(VK_LWIN);
+            if self.fg.shell {
+                // On the desktop, PowerToys Run rather than the Start menu.
+                sim::chord(&[VK_MENU], VK_SPACE);
+            } else {
+                sim::tap(VK_LWIN);
+            }
         }
 
         // Apps with their own D-pad handling would get each press twice.

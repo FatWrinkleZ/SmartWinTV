@@ -42,7 +42,7 @@ export const CONTROLS = [
       ["D-pad", "Arrow keys (unless switched off for the app with X)"],
       ["LB / RB", "Previous / next tab"],
       ["Back", "Browser back (on the desktop: Alt+Space, for PowerToys Run)"],
-      ["Start", "Windows Start menu"],
+      ["Start", "Windows Start menu (on the desktop: Alt+Space, for PowerToys Run)"],
       ["R3", "Task view"],
     ],
   },

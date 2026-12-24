@@ -2,10 +2,26 @@
 
 use std::collections::HashSet;
 use windows::core::BOOL;
-use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::core::PWSTR;
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::WindowsAndMessaging::*;
+
+/// Windows' own UI (Task View, Start, search, the lock screen, the touch
+/// keyboard) and PowerToys: full-screen at times, but never a game, so the
+/// controller mouse stays on over them.
+const SHELL_PROCESSES: &[&str] = &[
+    "explorer.exe",
+    "startmenuexperiencehost.exe",
+    "searchhost.exe",
+    "searchapp.exe",
+    "shellexperiencehost.exe",
+    "shellhost.exe",
+    "textinputhost.exe",
+    "lockapp.exe",
+];
 
 pub fn hwnd(raw: isize) -> HWND {
     HWND(raw as *mut _)
@@ -16,7 +32,9 @@ pub struct Foreground {
     pub hwnd: isize,
     /// The window belongs to this launcher process.
     pub ours: bool,
-    /// Covers its whole monitor (a game or fullscreen video).
+    /// Covers its whole monitor (a game or fullscreen video). Not for
+    /// maximised windows (with an auto-hidden taskbar they cover it too) or
+    /// Windows' own UI.
     pub fullscreen: bool,
     /// The desktop or taskbar rather than an app window.
     pub shell: bool,
@@ -39,6 +57,23 @@ fn monitor_info(h: HWND) -> Option<MONITORINFO> {
     unsafe { GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut info) }
         .as_bool()
         .then_some(info)
+}
+
+/// The file name of a process's program, lowercased ("explorer.exe").
+fn process_name(pid: u32) -> Option<String> {
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let mut buf = [0u16; 512];
+    let mut len = buf.len() as u32;
+    let ok = unsafe { QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len) }.is_ok();
+    unsafe {
+        let _ = CloseHandle(process);
+    }
+    let path = String::from_utf16_lossy(&buf[..len as usize]);
+    ok.then(|| path.rsplit('\\').next().unwrap_or(&path).to_lowercase())
+}
+
+fn is_shell_process(pid: u32) -> bool {
+    process_name(pid).is_some_and(|name| SHELL_PROCESSES.contains(&name.as_str()) || name.starts_with("powertoys"))
 }
 
 fn class_name(h: HWND) -> String {
@@ -65,10 +100,12 @@ pub fn foreground() -> Option<Foreground> {
     // desktop as far as the controller is concerned.
     let minimised = unsafe { IsIconic(h) }.as_bool();
     let shell = minimised || matches!(class_name(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd");
+    // Only looked up for windows that cover the screen.
+    let fullscreen = covers && !shell && !unsafe { IsZoomed(h) }.as_bool() && !is_shell_process(pid);
     Some(Foreground {
         hwnd: h.0 as isize,
         ours: pid == std::process::id() && !minimised,
-        fullscreen: covers && !shell,
+        fullscreen,
         shell,
         monitor_height: m.bottom - m.top,
     })
