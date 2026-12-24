@@ -338,7 +338,7 @@ function renderOverlayPreview() {
 // A row of segments; left/right (or a click on a segment) changes the value.
 // With `choices` (names for min..max) it picks one of them: only the chosen
 // segment is lit, with its name on it.
-function renderSlider(item, i) {
+function renderSlider(item, i, focus = () => (state.overlay.idx = i)) {
   const { value, min, max, choices } = item.slider;
   const bar = document.createElement("div");
   bar.className = "slider" + (choices ? " choices" : "");
@@ -353,7 +353,7 @@ function renderSlider(item, i) {
     }
     seg.addEventListener("click", (e) => {
       e.stopPropagation();
-      state.overlay.idx = i;
+      focus();
       setSlider(item, v);
     });
     bar.append(seg);
@@ -596,45 +596,6 @@ function openSystemMenu(focusId) {
     { id: "scan", label: "Scan for installed apps", hint: isLinux ? "Apps in your applications menu" : "Start Menu shortcuts", action: openScan },
     { id: "add-file", label: "Add an app from a file", hint: "Browse for a program or shortcut, starting in your user folder", action: openAddFromFile },
     { id: "reload", label: "Reload config", hint: "Re-reads config.json, e.g. after editing it by hand", action: reloadConfig },
-    { id: "fullscreen", label: "Toggle fullscreen", hint: "F11", action: () => { closeOverlay(); toggleFullscreen(); } },
-    {
-      id: "clock",
-      label: state.config.settings.showClock ? "Hide clock" : "Show clock",
-      action: () => {
-        state.config.settings.showClock = !state.config.settings.showClock;
-        renderClock();
-        save();
-        reopen("clock")();
-      },
-    },
-    {
-      id: "mouse",
-      label: `Controller mouse: ${state.config.settings.controllerMouse ? "On" : "Off"}`,
-      hint: "Use the controller as a mouse + keyboard in windowed apps",
-      action: () => {
-        const on = !state.config.settings.controllerMouse;
-        state.config.settings.controllerMouse = on;
-        call("set_controller_mouse", { enabled: on });
-        save();
-        reopen("mouse")();
-      },
-    },
-    {
-      id: "speed",
-      label: `Controller cursor sensitivity: ${state.config.settings.mouseSpeed ?? 5}`,
-      hint: "Controller cursor speed (5 = default)",
-      slider: {
-        value: state.config.settings.mouseSpeed ?? 5,
-        min: 1,
-        max: 9,
-        onChange: (v) => {
-          state.config.settings.mouseSpeed = v;
-          call("set_mouse_speed", { level: v });
-          save();
-          reopen("speed")();
-        },
-      },
-    },
     ...(state.volume == null
       ? []
       : [{
@@ -653,33 +614,10 @@ function openSystemMenu(focusId) {
           },
         }]),
     {
-      id: "sounds",
-      label: `UI sounds: ${state.config.settings.uiSounds !== false ? "On" : "Off"}`,
-      hint: "Sounds for moving around, choosing, launching and closing apps",
-      action: () => {
-        const on = state.config.settings.uiSounds === false;
-        state.config.settings.uiSounds = on;
-        setSoundsOn(on);
-        save();
-        reopen("sounds")();
-      },
-    },
-    {
-      id: "text-size",
-      label: "Text size",
-      hint: "Text in menus and pop-ups (the home screen stays the same)",
-      slider: {
-        value: Math.max(0, TEXT_SIZES.indexOf(state.config.settings.textSize)),
-        min: 0,
-        max: TEXT_SIZES.length - 1,
-        choices: ["Small", "Medium", "Large"],
-        onChange: (v) => {
-          state.config.settings.textSize = TEXT_SIZES[v];
-          setTextSize(TEXT_SIZES[v]);
-          save();
-          reopen("text-size")();
-        },
-      },
+      id: "settings",
+      label: "Global settings",
+      hint: "Fullscreen, clock, controller mouse, sounds and text size",
+      action: openGlobalSettings,
     },
     {
       id: "tv",
@@ -874,6 +812,118 @@ function handleAppSettings(action) {
     case "up": m.idx = (m.idx - 1 + n) % n; return renderAppSettings();
     case "down": m.idx = (m.idx + 1) % n; return renderAppSettings();
     case "accept": return toggleAppSetting();
+    case "back": case "menu": return closeModal();
+  }
+}
+
+// ---------------------------------------------------------------- global settings pop-up
+
+// Launcher-wide settings: on/off rows (A) and sliders (left / right). Built
+// fresh on each draw, so labels follow the current values.
+function globalSettings() {
+  const st = state.config.settings;
+  const toggle = (label, on, hintOn, hintOff, set) => ({ label, checked: on, hint: on ? hintOn : hintOff, toggle: () => set(!on) });
+  return [
+    toggle("Fullscreen", !!st.fullscreen, "The launcher fills the screen (F11 switches too)", "The launcher is in a window (F11 switches too)",
+      () => toggleFullscreen().then(renderGlobalSettings)),
+    toggle("Show clock", !!st.showClock, "Time and date in the top corner", "No clock on the home screen", (on) => {
+      st.showClock = on;
+      renderClock();
+    }),
+    toggle("Controller mouse", !!st.controllerMouse, "The controller works as a mouse + keyboard in windowed apps", "The controller only drives the launcher and games", (on) => {
+      st.controllerMouse = on;
+      call("set_controller_mouse", { enabled: on });
+    }),
+    {
+      label: `Controller cursor sensitivity: ${st.mouseSpeed ?? 5}`,
+      hint: "Controller cursor speed (5 = default)",
+      slider: { value: st.mouseSpeed ?? 5, min: 1, max: 9, onChange: (v) => {
+        st.mouseSpeed = v;
+        call("set_mouse_speed", { level: v });
+      } },
+    },
+    toggle("UI sounds", st.uiSounds !== false, "Sounds for moving around, choosing, launching and closing apps", "No sounds", (on) => {
+      st.uiSounds = on;
+      setSoundsOn(on);
+    }),
+    {
+      label: "Text size",
+      hint: "Text in menus and pop-ups (the home screen stays the same)",
+      slider: { value: Math.max(0, TEXT_SIZES.indexOf(st.textSize)), min: 0, max: TEXT_SIZES.length - 1, choices: ["Small", "Medium", "Large"], onChange: (v) => {
+        st.textSize = TEXT_SIZES[v];
+        setTextSize(TEXT_SIZES[v]);
+      } },
+    },
+  ];
+}
+
+function openGlobalSettings() {
+  closeOverlay();
+  el.modalTitle.textContent = "Global settings";
+  el.modalBody.classList.add("app-settings");
+  el.modalOk.hidden = true;
+  el.modal.classList.remove("hidden");
+  state.modal = { globalSettings: { idx: 0 }, onClose: () => openSystemMenu("settings") };
+  renderGlobalSettings();
+}
+
+function renderGlobalSettings() {
+  const m = state.modal?.globalSettings;
+  if (!m) return; // closed meanwhile (fullscreen switches asynchronously)
+  const rows = globalSettings();
+  const list = document.createElement("ul");
+  list.className = "modal-list";
+  rows.forEach((row, i) => {
+    const li = document.createElement("li");
+    li.className = "menu-item" + (i === m.idx ? " focused" : "");
+    if ("checked" in row) li.classList.add("checkable", row.checked ? "checked" : "unchecked");
+    li.textContent = row.label;
+    const focus = () => (m.idx = i);
+    if (row.slider) li.append(renderSlider(globalSlider(row), i, focus));
+    const hint = document.createElement("small");
+    hint.textContent = row.hint;
+    li.append(hint);
+    li.addEventListener("click", () => {
+      focus();
+      if (row.toggle) {
+        play("click");
+        changeGlobalSetting(row.toggle);
+      } else renderGlobalSettings();
+    });
+    list.append(li);
+  });
+
+  const hints = document.createElement("div");
+  hints.className = "modal-hints";
+  hints.innerHTML = rows[m.idx]?.slider
+    ? '<span><kbd>◀ ▶</kbd>Adjust</span><span><kbd class="btn-b">B</kbd>Done</span>'
+    : '<span><kbd class="btn-a">A</kbd>Turn on / off</span><span><kbd class="btn-b">B</kbd>Done</span>';
+
+  el.modalBody.replaceChildren(list, hints);
+  list.children[m.idx]?.scrollIntoView({ block: "nearest" });
+}
+
+// A slider that saves and redraws the pop-up after its change.
+const globalSlider = (row) => ({ ...row, slider: { ...row.slider, onChange: (v) => changeGlobalSetting(() => row.slider.onChange(v)) } });
+
+function changeGlobalSetting(change) {
+  change();
+  save();
+  renderGlobalSettings();
+}
+
+function handleGlobalSettings(action) {
+  const m = state.modal.globalSettings;
+  const rows = globalSettings();
+  const n = rows.length;
+  const row = rows[m.idx];
+  switch (action) {
+    case "up": m.idx = (m.idx - 1 + n) % n; return renderGlobalSettings();
+    case "down": m.idx = (m.idx + 1) % n; return renderGlobalSettings();
+    case "left": case "right":
+      if (row.slider) setSlider(globalSlider(row), row.slider.value + (action === "left" ? -1 : 1));
+      return;
+    case "accept": return row.toggle && changeGlobalSetting(row.toggle);
     case "back": case "menu": return closeModal();
   }
 }
@@ -1077,6 +1127,7 @@ function handleModal(action) {
   else if (action === "accept" || action === "back" || action === "menu") play("click");
   if (state.modal.tv) return handleTvSetup(action);
   if (state.modal.appSettings) return handleAppSettings(action);
+  if (state.modal.globalSettings) return handleGlobalSettings(action);
   const step = el.modalBody.clientHeight * 0.4;
   switch (action) {
     case "up": return el.modalBody.scrollBy({ top: -step, behavior: "smooth" });

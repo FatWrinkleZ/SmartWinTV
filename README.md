@@ -61,11 +61,12 @@ Outside the launcher, the controller becomes a **mouse and keyboard** for window
 
 Press **Y / Start** (or **S** on a keyboard) to open the system menu:
 
-- **Controller mouse** on or off
-- **Cursor sensitivity** from 1 to 9 on a slider
 - **PC volume** on a slider, in 10% steps
-- **UI sounds** on or off (the sounds are in `public/sounds/`; replace the files to change them)
-- **Text size**: Small, Medium or Large text in the menus and pop-ups (the home screen keeps its size)
+- **Global settings**, a pop-up with:
+  - **Fullscreen** and **Show clock** on or off
+  - **Controller mouse** on or off, and its **cursor sensitivity** from 1 to 9
+  - **UI sounds** on or off (the sounds are in `public/sounds/`; replace the files to change them)
+  - **Text size**: Small, Medium or Large text in the menus and pop-ups (the home screen keeps its size)
 - **Configure TV**: pick the COM port of an [ESP32 infrared transmitter](https://github.com/FatWrinkleZ/esp32-ir-tv-power-controller) plugged in by USB, and your TV's brand (Samsung, LG or Sony), and the launcher turns the TV on when the screen wakes or you press the Xbox button, and off when the screen turns off, so no HDMI-CEC adapter is needed
 - **Sleep** turns the screen and TV off but keeps the PC awake, so any controller button wakes everything; **Restart** and **Shut down** work as usual
 - **Controls**, a full button reference inside the launcher
